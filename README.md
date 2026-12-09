@@ -262,3 +262,13 @@ Un evento WebSocket confirma que el backend lo publicó, no que los motores se m
 - En el modo clásico, introduce la clave de operador en el panel DEMO únicamente cuando el backend clásico esté habilitado. Para Administración, la web utiliza la sesión iniciada con correo y contraseña.
 - Los datos remotos se insertan en el DOM solo con `textContent`.
 - CORS en el backend limitado a los orígenes de la aplicación, a los métodos `GET` y `POST` y a las cabeceras `Content-Type` y `X-API-Key`.
+
+## Prácticas integradas en Control
+
+Entra como comprador, selecciona una unidad asignada y abre Control. La segunda barra permite alternar entre el joystick y las tres prácticas. Las pantallas y sus recursos se sirven desde este repositorio, en `assets/practicas/`.
+
+- **Visión (5.1).** Incluye cuatro modos de manos, calibración, guía, pruebas guiadas y registro. Usa **Conectar al carrito** para enviar órdenes físicas. Los desplazamientos y el brazo utilizan el canal autenticado de pulsos cuando el servidor lo anuncia. Para un gesto nuevo también está disponible la API HTTP. Un pulso cuyo acuse se pierde nunca se reenvía automáticamente.
+- **Sensores (5.2).** Incluye orientación, aceleración, control del brazo y simulador de escritorio. Selecciona **Carrito asignado**, activa los sensores del teléfono, calibra en neutral y mantén presionada la habilitación.
+- **IA (5.3).** Incluye grabación, interpretación de texto, propuestas y conversación con Alexa. Elige ensayo local o carrito asignado. El servicio de Gemini recibe la unidad seleccionada. Cada movimiento físico finaliza con una parada confirmada.
+
+Cambiar de unidad o salir de la vista cierra la práctica activa. El servidor valida sesión, asignación, enlace del dispositivo y código en cada movimiento físico. Para el despliegue de los servicios existentes, el router de la API corresponde a la revisión 1326c1b de api_vehiculo_iot, y el intérprete a la revisión 8277294 de practica-5-3-ia-iot.

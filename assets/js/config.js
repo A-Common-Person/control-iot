@@ -3,11 +3,13 @@ const local = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname)
 const origenPublico = 'https://a-common-person.github.io';
 const apiPublica = 'https://vehiculo-iot-erik.duckdns.org';
 const modo = new URLSearchParams(globalThis.location?.search).get('modo');
-const administracionLocal = local && modo === 'administracion';
+const revision = local && modo === 'revision';
+const administracionLocal = local && (modo === 'administracion' || revision);
 const administracionPublica = globalThis.location?.origin === origenPublico && modo !== 'clasico';
-const apiBase = administracionLocal ? 'http://127.0.0.1:8001' : apiPublica;
+const apiBase = revision ? location.origin + '/api' : administracionLocal ? 'http://127.0.0.1:8001' : apiPublica;
 
 export const CONFIG = Object.freeze({
+  REVISION: revision,
   ADMINISTRACION: administracionLocal || administracionPublica,
   ADMINISTRACION_LOCAL: administracionLocal,
   API_BASE_URL: apiBase,

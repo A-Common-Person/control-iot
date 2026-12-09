@@ -26,7 +26,8 @@ export function initAdministrationPreview() {
   const loginFeedback = byId('login-feedback');
 
   for (const form of formularios) {
-    const perfil = PERFILES[form.dataset.perfil];
+    if (CONFIG.REVISION && form.dataset.perfil === 'administrador') { form.hidden = true; continue; }
+    const perfil = CONFIG.REVISION ? { correo: 'ana@revision.test', password: 'revision-local' } : PERFILES[form.dataset.perfil];
     if (!perfil) continue;
     form.elements.correo.defaultValue = perfil.correo;
     form.elements.password.defaultValue = perfil.password;
@@ -78,6 +79,11 @@ export function initAdministrationPreview() {
     byId('ind-api').querySelector('.label').textContent = 'API FastAPI local';
   }
   byId('preview-control').hidden = false;
+  if (CONFIG.REVISION) {
+    byId('h-login').textContent = 'Revisión local · carritos simulados';
+    byId('h-preview-control').textContent = 'Control de la unidad simulada';
+    document.querySelector('.brand-text').textContent = 'CONTROL IoT · Simulación';
+  }
 
   const router = initRouter({
     onChange(vista) {
@@ -176,12 +182,14 @@ export function initAdministrationPreview() {
         if (seleccion !== actual) return;
         ui.renderWsState(estado);
         monitor.onWsState(estado);
+        testControl.monitor(estado);
         playback.onWsState(estado);
       },
       onEvent(evento) {
         if (seleccion !== actual) return;
         ui.showWsEvent(evento);
         monitor.onWsEvent(evento);
+        testControl.evento(evento);
         playback.onEvent(evento);
       },
       onDenied(codigo) {

@@ -1,0 +1,223 @@
+import {labels, manualCodes, STOP, rules} from './config.js';
+import {relative,orientation,calibrate,fresh,neutralPreparado} from './orientation-engine.js';
+import {vertical} from './shake-engine.js';
+import {Controller} from './command-controller.js';
+import {control as unidad, observar} from '../../contexto.js';
+import {sensorManager,portrait} from './sensor-manager.js';
+import {el,put,log,nameOf,renderPose} from './ui.js';
+
+
+let pose=null,motion=null,base=null,history=[],touch=null,simShake=null;
+let wsReady=false,remote=false,pendingStop=false,fault='';
+let lastGesture=null,sensorStarted=0,healthVersion=0;
+const simulation=()=>el('source').value==='sim';
+const note=message=>{put('hint',message); log(message);};
+let enviando=0;
+const publication = {
+  get busy(){return enviando>0;},
+  async send(code){
+    enviando++;
+    try {
+      await unidad.enviar(code);
+      const acuse=nameOf(code)+' · parada confirmada';
+      put('http',acuse); if(code!==STOP)put('moveHttp',acuse); log(acuse);
+    } catch(e) { if(control.held)disarm(e.message,true); else note(e.message); }
+    finally { enviando--; }
+  }
+};
+const control=new Controller(code=>{
+  put('command',nameOf(code)); log((remote?'AWS':'Local')+' · '+nameOf(code));
+  if (!remote) return;
+  if (code===STOP) pendingStop=true;
+  publication.send(code).finally(()=>{if (code===STOP) pendingStop=false;});
+});
+function disarm(reason,error=false) {
+  const active=control.held;
+  touch=null; simShake=null;
+  control.detener();
+  if(error) fault=reason;
+  if(active || error) note(reason);
+  el('hold').setAttribute('aria-pressed','false');
+  showState();
+}
+function showState(){
+  put('holdHelp',fault || (control.held ? (control.needNeutral ? 'Mantén el teléfono en neutral' : 'Listo para inclinar') : 'Mantén presionado al inclinar'));
+  put('state',fault?'ERROR':control.held?(remote?(publication.busy?'ENVIANDO':'ARMADO'):'LOCAL'):'DESARMADO');
+}
+function resetReadings(){
+  pose=null; motion=null; base=null; history=[]; lastGesture=null; simShake=null;
+}
+function acceptPose(p){
+  if (!p || (pose && (p.t<pose.t || p.t-pose.t>rules.stale))) {
+    if(control.held) disarm('Pérdida de orientación',true);
+    history=[]; if (!p || (pose && p.t<pose.t)) {pose=null; return;}
+  }
+  pose=p; history.push(p); history=history.filter(s=>s.t>=p.t-700);
+}
+function acceptMotion(m){
+  const delayed=motion && (m.t<motion.t || m.t-motion.t>rules.stale);
+  if(delayed && control.held && (control.shake.sign || control.pulseEnd!==null)) disarm('Pérdida de acelerómetro durante la sacudida',true);
+  if(delayed && m.t<motion.t) {motion=null; return;}
+  motion=m;
+  if (control.held) evaluate(performance.now());
+}
+const sensors=sensorManager(acceptPose,acceptMotion);
+const ws=observar((message,ok)=>{put('ws',message); wsReady=unidad.disponible;
+  if(remote && control.held && !wsReady)disarm('Unidad desconectada',true);},e=>{
+  put('event',JSON.stringify(e)); if(e.evento==='movimiento' && e.codigo!==STOP)put('match',nameOf(e.codigo)); log('WSS · '+e.evento);
+});
+function canRead(now){
+  return (simulation() || (sensors.enabled && portrait())) && fresh(pose,now) && base;
+}
+function candidate(){
+  return orientation(pose,base,lastGesture);
+}
+function evaluate(now) {
+  const c=candidate();
+  const ok=canRead(now) && (!remote || (!simulation() && wsReady && unidad.token));
+  if(control.held && (!ok || c.fault)) { disarm(c.fault ?? 'Faltan lecturas recientes o se perdió la conexión.',true); return; }
+  const held=control.held;
+  if (held && remote && pendingStop && control.active===STOP) {
+    control.pending=null;
+    return;
+  }
+  const accel=fresh(motion,now) ? motion : null;
+  if ((control.shake.sign || control.pulseEnd!==null) && !accel?.linear) {
+    disarm('Aceleración perdida durante la sacudida',true); return;
+  }
+  control.actualizar({now,candidate:c,vertical:vertical(accel?.linear,pose),motionTime:accel?.t,touch,ready:ok});
+  if(held && !control.held) {disarm('Conflicto entre mecanismo y gesto.',true);return;}
+  lastGesture=c.code;
+}
+function simulate(now){
+  const p={alpha:(Number(el('sa').value)+360)%360,beta:Number(el('sb').value),gamma:Number(el('sg').value),t:now};
+  acceptPose(p);
+  let z=0;
+  if(simShake) {
+    const dt=now-simShake.start;
+    if(dt<90) z=8*simShake.sign;
+    else if(dt>=170 && dt<280) z=-8*simShake.sign;
+    else if(dt>=280) simShake=null;
+  }
+  motion={linear:{x:0,y:0,z},gravity:{x:0,y:0,z:z+9.81},t:now};
+}
+function tick(){
+  const now=performance.now();
+  if(simulation()) simulate(now);
+  evaluate(now);
+  const c=candidate();
+  const live=fresh(pose,now),moving=fresh(motion,now);
+  renderPose(live?pose:null,moving?motion:null,live?relative(pose,base):null);
+  const sensorLabel=simulation()?'Simulador local':!sensors.enabled?'Sin sensores':!portrait()?'Usar en vertical':!live?'Esperando orientación':!moving || !motion?.linear?'Inclinación disponible · pala sin datos':'Sensores activos';
+  put('sourceBadge',sensorLabel);
+  put('shakeStatus',control.shake.sign ? (control.shake.sign>0?'Impulso hacia arriba':'Impulso hacia abajo')+' · esperando frenado' : control.shakeDetail || 'Esperando gesto vertical');
+  if(sensors.enabled && now-sensorStarted>3500 && !live && !base && !fault) put('hint','El navegador concedió acceso pero aún no entrega orientación válida.');
+  put('gesture',!live || !base?'Pendiente de calibración':c.fault || (control.pulseEnd!==null?nameOf(control.active):touch?nameOf(touch):c.code===STOP?'Neutral':nameOf(c.code)));
+  if(control.held && !fault) {
+    const guidance=c.crossing?'Cambio de dirección · mantén la nueva inclinación en un solo eje.':control.needNeutral?'Vuelve al centro y mantén neutral 250 ms.':'Listo para mover · mantén la habilitación y luego inclina el teléfono.';
+    put('hint',guidance);
+    if(c.crossing) put('gesture','Cambio de dirección · en pausa');
+  }
+  showState();
+}
+async function check(){
+  const version=++healthVersion;
+  put('api','Consultando…'); put('rds','Sin verificar');
+  try {
+    const data=await unidad.salud();
+    if(version!==healthVersion)return;
+    put('api',data.api==='ok'?'Disponible':'Respuesta inesperada');
+    put('rds',data.database==='ok'?'Disponible':data.database==='error'?'Error':'Sin verificar');
+  } catch(e){if(version===healthVersion){put('api','Sin respuesta legible'); log('Diagnóstico · '+e.message);}}
+}
+el('connect').onclick=()=>{if(control.held)disarm('Reconexión manual');ws.start();check();};
+function arm(){
+  if(control.held) return;
+  const now=performance.now(), c=candidate();
+  if(pendingStop || !canRead(now) || (remote && (!unidad.token || !wsReady || simulation())) || !control.iniciar(true,c)){
+    note(c.fault && base ? c.fault : 'Se requiere calibración, posición neutral y lecturas recientes. En AWS, también sesión y WSS.'); return;
+  }
+  fault=''; el('hold').setAttribute('aria-pressed','true');
+  if(neutralPreparado(history,base,now) && Math.abs(vertical(motion?.linear,pose) ?? 0)<rules.shake) control.needNeutral=false;
+  note(control.needNeutral?'Mantén neutral hasta que aparezca Listo para inclinar.':'Listo para inclinar.'); showState();
+}
+function endHold(){if(control.held) disarm('Habilitación liberada · DETENER');}
+function bindHold(button,down,up){
+  let pointer=null, key=null;
+  button.onpointerdown=e=>{
+    if(e.button!==0 || pointer!==null) return;
+    pointer=e.pointerId;button.setPointerCapture(pointer);e.preventDefault();down();
+  };
+  function release(e){if(e.pointerId===pointer){pointer=null;up();}}
+  button.onpointerup=button.onpointercancel=button.onlostpointercapture=release;
+  button.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat){key=e.key;down();}}};
+  button.onkeyup=e=>{if(e.key===key){key=null;up();}};
+  button.onblur=()=>{if(key){key=null;up();}};
+}
+bindHold(el('hold'),arm,endHold);
+let hotkey=false;
+window.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();el('stop').click();return;}
+  if(e.key.toLowerCase()==='h' && simulation() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat){
+    hotkey=true;arm();
+  }
+});
+window.addEventListener('keyup',e=>{if(hotkey && e.key.toLowerCase()==='h'){hotkey=false;endHold();}});
+for(const code of manualCodes) {
+  const b=document.createElement('button'); b.textContent=nameOf(code);b.dataset.code=code;
+  bindHold(b,()=>{
+    if(!control.held){note('Primero mantén la habilitación en neutral.');return;}
+    if(touch!==null && touch!==code){disarm('Dos mandos simultáneos',true);return;}
+    touch=code;
+  },()=>{if(touch===code){touch=null;control.pending=null;control.transition(STOP);}});
+  el('manual').append(b);
+}
+el('stop').onclick=()=>{
+  const active=control.held; disarm('DETENER manual'); fault='';
+  if(!active && !pendingStop && remote && unidad.token) {pendingStop=true;put('command',nameOf(STOP));publication.send(STOP).finally(()=>pendingStop=false);}
+  if(!active && !remote) put('command',nameOf(STOP));
+  note('Control desarmado · DETENER manual');showState();
+};
+el('calibrate').onclick=()=>{
+  disarm('Calibración solicitada');base=null;fault='';
+  try{
+    if(!simulation() && !portrait())throw Error('Coloca la pantalla en vertical.');
+    base=calibrate(history,performance.now());
+    note('Neutral guardado. Mantén habilitado para comenzar.');
+  }catch(e){note(e.message);}
+};
+el('activate').onclick=async()=>{
+  disarm('Cambio de sensores');resetReadings();fault='';
+  if(sensors.enabled){sensors.stop();put('activate','Activar sensores');note('Sensores desactivados.');return;}
+  el('activate').disabled=true;
+  try{await sensors.start();if(sensors.enabled){sensorStarted=performance.now();put('activate','Desactivar sensores');note('Sostén el teléfono en reposo y pulsa Calibrar neutral.');}}
+  catch(e){note(e.message);}
+  finally{el('activate').disabled=simulation();}
+};
+function changeMode(){
+  disarm('Cambio de destino');fault='';
+  remote=el('mode').value==='aws' && !simulation();
+  el('session').hidden=!remote; put('http','Sin envío');ws.start();showState();
+  put('catalog','Mandos habilitados · '+[...unidad.codigos].map(nameOf).join(' / '));
+}
+el('mode').onchange=changeMode;
+el('source').onchange=()=>{
+  disarm('Cambio de fuente');sensors.stop();resetReadings();fault='';el('mode').value='local';
+  changeMode();el('sim').hidden=!simulation();el('mode').disabled=simulation();el('activate').disabled=simulation();
+  put('activate','Activar sensores');note(simulation()?'Simulación local. Espera medio segundo y calibra.':'Activa los sensores del teléfono.');
+};
+el('center').onclick=()=>{for(const id of ['sa','sb','sg']) el(id).value='0';};
+el('up').onclick=()=>{simShake={start:performance.now(),sign:1};};
+el('down').onclick=()=>{simShake={start:performance.now(),sign:-1};};
+window.addEventListener('control-parar',e=>{invalidate(e.detail);sensors.stop();put('activate','Activar sensores');});
+function invalidate(reason){
+  disarm(reason);base=null;history=[];hotkey=false;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)invalidate('Página oculta');});
+window.addEventListener('blur',()=>{if(control.held)disarm('Pérdida de foco');});
+window.addEventListener('pagehide',()=>invalidate('Salida de la página'));
+window.addEventListener('offline',()=>{if(remote)disarm('Red desconectada',true);});
+window.addEventListener('online',()=>{ws.start();check();});
+screen.orientation?.addEventListener('change',()=>invalidate('Orientación de pantalla cambiada. Vuelve a calibrar.'));
+window.addEventListener('orientationchange',()=>invalidate('Orientación de pantalla cambiada. Vuelve a calibrar.'));
+changeMode();setInterval(tick,40);ws.start();check();tick();

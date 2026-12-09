@@ -479,6 +479,27 @@ body[data-preview] .layout, body[data-preview] .monitor { height: auto; overflow
 #guest-countdown { color: var(--yellow); font-variant-numeric: tabular-nums; }
 
 .preview-control, .demo-editor { grid-column: 1 / -1; }
+#barra-modos { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+#barra-modos[hidden] { display: none; }
+.modo-tab { flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 44px; padding: .35rem 1rem; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font: 700 1rem var(--font-head); }
+.modo-tab:hover, .modo-tab:focus-visible { color: var(--text); border-color: var(--yellow); }
+.modo-tab[aria-pressed="true"] { color: var(--yellow); border-color: var(--yellow); box-shadow: inset 0 -2px var(--yellow); }
+#modos-unidad h3 { color: var(--text); font: 700 1.15rem var(--font-head); margin: .3rem 0; }
+#modos-unidad [data-guia] :is(ul,ol) { padding-left: 1.3rem; margin: .35rem 0; }
+#modos-unidad [data-guia] p { display: block; margin: .35rem 0; }
+#view-control[data-alternativo] .stick-block, #view-control[data-alternativo] #aux-controls { display: none; }
+#view-control[data-alternativo] .console { display: flex; justify-content: center; }
+#view-control[data-alternativo] .btn-stop { flex: 1 1 auto; }
+@media (max-width: 575px) {
+  .modo-tab { flex: 1 1 0; padding-inline: .3rem; }
+  .modo-tab i { display: none; }
+}
+#modos-unidad { display: grid; gap: .5rem; }
+#modos-unidad select, #modo-frase { max-width: 32rem; }
+#modos-unidad [hidden], #modos-unidad[hidden] { display: none; }
+#modos-unidad button { margin: .2rem .3rem .2rem 0; }
+#modo-video { display: block; width: min(100%, 16rem); transform: scaleX(-1); border-radius: .5rem; }
+#modo-estado { color: var(--yellow); }
 .demo-editor[hidden] { display: none; }
 .buyer-demos-view { padding-block: 1rem; }
 #buyer-demo-editor:not([hidden]) + #buyer-demo-empty { display: none; }
@@ -496,7 +517,7 @@ body[data-preview] .layout, body[data-preview] .monitor { height: auto; overflow
   body[data-view="control"] .session-identity { min-width: 0; }
   body[data-view="control"] .session-unit { flex: 1 1 8rem; }
   .preview-control { padding: .35rem .65rem; }
-  #preview-control h2, #preview-control p:last-child { display: none; }
+  #preview-control h2, #preview-control > p:last-child { display: none; }
   #pulse-status { margin: 0; font-size: .85rem; }
 }
 @media (max-width: 575px) and (orientation: portrait) {
@@ -543,3 +564,5 @@ body[data-preview] .session-bar :focus-visible { outline: 2px solid var(--yellow
   .assignment-form { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; }
   .assignment-buttons { display: flex; flex-wrap: wrap; }
 }
+#practica-integrada { grid-column: 1 / -1; width: 100%; min-width: 0; }
+#practica-integrada iframe { display: block; width: 100%; height: 720px; border: 0; }

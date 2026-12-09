@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { friendlyMessage } from './errors.js';
 import { createJoystick, DIRECCIONES } from './joystick.js';
 import { setAction } from './ui.js';
+import { crearPanel } from '../modos/panel.js';
 
 const DETENER = 9;
 const BOTONES = { velocidad: 12, sonido: 13, luz: 15 };
@@ -34,19 +35,38 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let mantenido = false;
   let socket = null;
   let canalListo = false;
+  let aceptaPulsos = false;
+  let accesoDenegado = false;
   let reintento;
   let direccion = null;
   let gesto = null;
   let demoActive = false;
+  const disponible = () => Boolean(visible && unit && token && !pruebaAdmin && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
+  const modos = crearPanel({
+    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), ocupado: Boolean(gesto) || pending.size > 0}),
+    enviar: send, nombres: NOMBRES,
+    parar() {
+      direccion = null;
+      soltar();
+      if (pending.has('movimiento')) send(DETENER);
+      renderButtons();
+    },
+  });
 
   function renderButtons() {
+    modos.actualizar(Boolean(visible && unit && token && !pruebaAdmin), disponible());
+    const estadoCanal = document.getElementById('camara-canal');
+    const transporte = accesoDenegado ? 'Acceso denegado para esta sesión.'
+      : aceptaPulsos ? 'Envío de desplazamientos y brazo por WebSocket autenticado. Los mandos auxiliares usan HTTP.'
+      : 'Envío de gestos por la API HTTP autenticada mientras el canal WebSocket de pulsos está indisponible.';
+    if (estadoCanal.textContent !== transporte) estadoCanal.textContent = transporte;
     const usable = visible && link && (!pruebaAdmin || canalListo);
     stop.disabled = !demoActive && (!usable || !allowed.has(DETENER) || pending.has('detener'));
     for (const button of aux) {
-      button.disabled = !usable || !allowed.has(BOTONES[button.dataset.action]) || pending.size !== 0 || !!gesto || demoActive;
+      button.disabled = modos.alternativo || !usable || !allowed.has(BOTONES[button.dataset.action]) || pending.size !== 0 || !!gesto || demoActive;
     }
     for (const { root, codigos } of joysticks) {
-      root.inert = demoActive || !usable || !mantenido || !canalListo || !codigos.some((codigo) => allowed.has(codigo));
+      root.inert = modos.alternativo || demoActive || !usable || !mantenido || !canalListo || !codigos.some((codigo) => allowed.has(codigo));
     }
     onManualBusy?.(Boolean(gesto) || pending.size > 0);
   }
@@ -55,7 +75,9 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     try {
       const { data } = await getTestControl(unit);
       if (current !== selection) return;
-      link = data?.dispositivo_en_linea ? data.id_enlace : null;
+      const nuevoEnlace = data?.dispositivo_en_linea ? data.id_enlace : null;
+      if (link && link !== nuevoEnlace) modos.limpiar();
+      link = nuevoEnlace;
       allowed = new Set(data?.codigos_habilitados ?? []);
       mantenido = data?.mantenido === true;
       onDemoState?.(pruebaAdmin && !canalListo ? null : data);
@@ -124,6 +146,8 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       try { mensaje = JSON.parse(data); } catch { canal.close(); return; }
       if (mensaje.tipo === 'listo') {
         canalListo = true;
+        accesoDenegado = false;
+        aceptaPulsos = mensaje.pulsos === true;
         renderButtons();
         return;
       }
@@ -147,9 +171,11 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     });
     canal.addEventListener('close', (event) => {
       if (socket !== canal) return;
+      accesoDenegado = event.code === 4401 || event.code === 4403;
+      if (aceptaPulsos || accesoDenegado) modos.pausarVision('Se perdió el canal. Vuelve a activar la cámara para dar una orden nueva.');
       if (gesto) setAction('Se cerró el canal del joystick. Suelta el mando antes de volver a intentar.', 'error');
       cerrarCanal();
-      if (event.code !== 4401 && event.code !== 4403) reintento = setTimeout(abrirCanal, 1500);
+      if (!accesoDenegado) reintento = setTimeout(abrirCanal, 1500);
     });
   }
 
@@ -160,6 +186,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     const anterior = socket;
     socket = null;
     canalListo = false;
+    aceptaPulsos = false;
     gesto = null;
     anterior?.close();
     joysticks.forEach(({ joystick }) => joystick.reset());
@@ -183,7 +210,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   }
 
   function cambiarDireccion(origen, codigo) {
-    if (!mantenido || demoActive) return;
+    if (!mantenido || demoActive || modos.alternativo) return;
     if (direccion && direccion.origen !== origen) return;
     if (!codigo || !allowed.has(codigo)) {
       direccion = null;
@@ -198,6 +225,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   }
 
   function detener() {
+    modos.limpiar();
     direccion = null;
     if (gesto) soltar();
     if (demoActive) onDemoStop?.();
@@ -205,7 +233,40 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     if (mantenido) joysticks.forEach(({ joystick }) => joystick.reset());
   }
 
-  async function send(codigo) {
+  // Una orden enviada tiene un solo transporte. Si se pierde el acuse,
+  // repetir por HTTP podría ejecutar dos veces el mismo gesto.
+  function pulsoPorSocket(id, codigo) {
+    const canal = socket;
+    return new Promise((resolve, reject) => {
+      function terminar(error, respuesta) {
+        clearTimeout(plazo);
+        canal.removeEventListener('message', recibir);
+        canal.removeEventListener('close', cerrar);
+        if (error) reject(error);
+        else resolve({ data: respuesta });
+      }
+      function recibir(evento) {
+        let m;
+        try { m = JSON.parse(evento.data); } catch { return; }
+        if (m.id_gesto !== id) return;
+        if (m.tipo === 'resultado_pulso') terminar(null, m);
+        else if (m.tipo === 'error' || m.tipo === 'fin') terminar(Error(m.mensaje || 'Faltó la confirmación del pulso.'));
+      }
+      const cerrar = () => terminar(Error('Se interrumpió el canal del gesto. Revisa el último movimiento en Monitoreo.'));
+      const plazo = setTimeout(() => {
+        terminar(Error('Venció la espera de confirmación del gesto. Consulta Monitoreo.'));
+        canal.close();
+      }, 20000);
+      canal.addEventListener('message', recibir);
+      canal.addEventListener('close', cerrar);
+      try {
+        if (!transmitir({ tipo: 'pulso', id_gesto: id, codigo, id_enlace: link })) cerrar();
+      } catch { cerrar(); }
+    });
+  }
+
+  async function send(codigo, origen = 'manual') {
+    if (codigo !== DETENER && gesto) return;
     if (!visible || !link || (demoActive && codigo !== DETENER)) return;
     const isStop = codigo === DETENER;
     if (!allowed.has(codigo)) {
@@ -216,19 +277,25 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     const operation = ++lastAction;
     const key = isStop ? 'detener' : 'movimiento';
     const idMovimiento = isStop ? pending.get('movimiento')?.idMovimiento ?? null : crypto.randomUUID();
+    const porSocket = origen === 'vision' && aceptaPulsos && canalListo && [1,2,3,4,5,6,10,11].includes(codigo);
     pending.set(key, { operation, idMovimiento });
     renderButtons();
     setAction(`${NOMBRES[codigo]} · esperando confirmación del ESP8266…`);
     try {
-      const { data } = await sendControlOrder(unit, { codigo, id_enlace: link, id_movimiento: idMovimiento });
+      const { data } = porSocket ? await pulsoPorSocket(idMovimiento, codigo)
+        : await sendControlOrder(unit, { codigo, id_enlace: link, id_movimiento: idMovimiento });
       if (operation !== lastAction) return;
       if (data?.orden_confirmada && data.detencion_confirmada) {
         setAction(isStop ? 'DETENER confirmado.' : `${NOMBRES[codigo]} y DETENER confirmados.`, 'ok');
+        return true;
       } else {
+        if (origen === 'vision') modos.pausarVision('Verifica el movimiento antes de volver a activar.');
         setAction('La respuesta no confirmó la orden.', 'error');
       }
     } catch (error) {
       if (operation !== lastAction) return;
+      if (origen === 'vision') modos.pausarVision('Revisa el resultado antes de volver a activar la cámara.');
+      if (porSocket) { setAction(error.message, 'error'); return; }
       setAction(error.kind === 'timeout'
         ? 'La API no confirmó la orden a tiempo. Revisa Monitoreo antes de repetirla.'
         : friendlyMessage(error), 'error');
@@ -255,13 +322,17 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   renderButtons();
 
   return {
+    monitor: modos.monitor,
+    evento: modos.evento,
     select(id, accessToken = null, administrador = false) {
       if (unit === id && token === accessToken) return;
+      modos.reset();
       if (pending.has('movimiento')) send(DETENER);
       cerrarCanal();
       unit = id;
       token = accessToken;
       pruebaAdmin = administrador;
+      accesoDenegado = false;
       lastAction += 1;
       pending.clear();
       setAction('Usa los mandos de la unidad seleccionada.');
@@ -281,6 +352,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     show(shown) {
       if (visible === shown) return;
       if (!shown && pending.has('movimiento')) send(DETENER);
+      if (!shown) modos.reset();
       visible = shown;
       if (!visible) cerrarCanal();
       watch();

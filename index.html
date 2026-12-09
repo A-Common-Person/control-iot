@@ -71,11 +71,27 @@
 
   <main class="shell layout" id="view-control" aria-label="Control">
     <h1 id="h-control" class="visually-hidden" tabindex="-1">Control del vehículo</h1>
+    <div id="barra-modos" role="group" aria-label="Modo de control de la unidad" hidden>
+      <button type="button" class="modo-tab" data-modo="manual" aria-pressed="true"><i class="bi bi-joystick" aria-hidden="true"></i>Joystick</button>
+      <button type="button" class="modo-tab" data-modo="vision" aria-pressed="false"><i class="bi bi-camera-video" aria-hidden="true"></i>Visión</button>
+      <button type="button" class="modo-tab" data-modo="sensores" aria-pressed="false"><i class="bi bi-phone" aria-hidden="true"></i>Sensores</button>
+      <button type="button" class="modo-tab" data-modo="ia" aria-pressed="false"><i class="bi bi-mic" aria-hidden="true"></i>IA</button>
+    </div>
     <section class="panel preview-control" id="preview-control" aria-labelledby="h-preview-control" hidden>
       <h2 id="h-preview-control">Control de la unidad</h2>
       <p class="iot-feedback" id="pulse-status" role="status">Selecciona una unidad asignada.</p>
-      <p class="iot-feedback">Mantén el joystick para mover y suéltalo para parar. También puedes usar DETENER o Escape.</p>
+      <div id="modos-unidad" hidden>
+        <div data-guia="manual">
+          <h3>Conducir con el joystick</h3>
+          <ul><li><strong>Mando izquierdo.</strong> Arriba avanza, abajo retrocede y los lados giran. También puedes enfocar el mando y usar las flechas del teclado.</li>
+          <li><strong>Mando derecho.</strong> Arriba sube el brazo, abajo lo baja y los lados avanzan en diagonal.</li>
+          <li><strong>Luz, sonido y velocidad.</strong> Pulsa el botón correspondiente si está habilitado para tu unidad.</li>
+          <li>Suelta el mando para parar. DETENER o Escape interrumpen el movimiento.</li></ul>
+        </div>
+        <div id="camara-canal" class="iot-feedback" role="status" hidden></div>
+      </div>
     </section>
+    <section id="practica-integrada" aria-label="Práctica seleccionada" hidden></section>
     <!-- Consola: joystick izquierdo | botones centrales | joystick derecho -->
     <section class="console" aria-labelledby="h-ctrl">
       <h2 id="h-ctrl" class="visually-hidden">Controles del vehículo</h2>
