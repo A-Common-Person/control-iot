@@ -22,11 +22,11 @@ async function enviar(code, motivo) {
   enviando=true;
   const nombre=names.get(code);
   el('order').textContent=nombre+' · '+code;
-  el('http').textContent=nombre+' · esperando confirmación del ESP8266';
+  el('http').textContent=nombre+(unidad.virtual?' · simulando':' · esperando confirmación del ESP8266');
   log(nombre+' · '+motivo);
   try {
     await unidad.enviar(code);
-    if(version===versionOrden) el('http').textContent=nombre+' · orden confirmada · unidad '+unidad.unidad;
+    if(version===versionOrden) el('http').textContent=nombre+(unidad.virtual?' · modelo virtual · unidad ':' · orden confirmada · unidad ')+unidad.unidad;
   } catch(error) {
     if(version===versionOrden){
       close(error.message, false);

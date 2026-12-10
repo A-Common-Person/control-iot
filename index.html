@@ -77,6 +77,15 @@
       <button type="button" class="modo-tab" data-modo="sensores" aria-pressed="false"><i class="bi bi-phone" aria-hidden="true"></i>Sensores</button>
       <button type="button" class="modo-tab" data-modo="ia" aria-pressed="false"><i class="bi bi-mic" aria-hidden="true"></i>IA</button>
     </div>
+    <section class="panel twin-panel" id="gemelo" aria-labelledby="h-gemelo" hidden>
+      <div class="twin-controls"><h2 id="h-gemelo">Excavadora 970 TOP</h2>
+        <label>Destino <select class="form-select" data-destino><option value="demo">DEMO · Solo virtual</option><option value="real" disabled>REAL · Carrito y modelo</option></select></label></div>
+      <canvas aria-label="Modelo 3D articulado de la excavadora"></canvas>
+      <div class="twin-controls"><output aria-live="polite"></output><small data-latencia></small>
+        <button class="btn btn-outline-light" data-centrar>Restablecer vista</button>
+        <button class="btn btn-outline-light" data-ampliar>Pantalla completa</button>
+        <button class="btn btn-stop" data-parar>DETENER</button></div>
+    </section>
     <section class="panel preview-control" id="preview-control" aria-labelledby="h-preview-control" hidden>
       <h2 id="h-preview-control">Control de la unidad</h2>
       <p class="iot-feedback" id="pulse-status" role="status">Selecciona una unidad asignada.</p>

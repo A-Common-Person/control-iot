@@ -19,7 +19,7 @@ const publication = {
     enviando++;
     try {
       await unidad.enviar(code);
-      const acuse=nameOf(code)+' · orden confirmada';
+      const acuse=nameOf(code)+(unidad.virtual?' · modelo virtual':' · orden confirmada');
       put('http',acuse); if(code!==STOP)put('moveHttp',acuse); log(acuse);
     } catch(e) { if(control.held)disarm(e.message,true); else note(e.message); }
     finally { enviando--; }
@@ -224,3 +224,5 @@ window.addEventListener('online',()=>{ws.start();check();});
 screen.orientation?.addEventListener('change',()=>invalidate('Orientación de pantalla cambiada. Vuelve a calibrar.'));
 window.addEventListener('orientationchange',()=>invalidate('Orientación de pantalla cambiada. Vuelve a calibrar.'));
 changeMode();setInterval(tick,40);ws.start();check();tick();
+
+if(unidad.virtual) el('mode').querySelector('[value=aws]').textContent='Gemelo digital · DEMO';

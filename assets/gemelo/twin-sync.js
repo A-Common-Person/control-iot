@@ -1,0 +1,46 @@
+export function crearGemelo(panel, nombres, parar) {
+  const salida=panel.querySelector('output'), destino=panel.querySelector('[data-destino]');
+  const latencia=panel.querySelector('[data-latencia]');
+  let visor, carga, unidad=null, real=false, minimo=0, ultimo=-Infinity, vistos=new Set();
+  const pararVista=()=>visor?.orden(9,false);
+  function reiniciar(){
+    real=false;minimo=Date.now();ultimo=-Infinity;vistos.clear();visor?.reset();
+    destino.value='demo';latencia.textContent='';salida.textContent='DEMO · Control virtual';
+  }
+  return {
+    get virtual(){return unidad!==null && !real;},
+    actualizar(id, puedeReal){
+      if(id!==unidad){unidad=id;reiniciar();}
+      panel.hidden=id===null;
+      destino.options[1].disabled=!puedeReal;
+      if(!panel.hidden && !carga){
+        salida.textContent='Cargando excavadora…';
+        carga=import('./visor.js').then(({crearVisor})=>{
+          visor=crearVisor(panel, ms=>latencia.textContent=ms+' ms de recepción a renderizado');
+          visor.visible(!panel.hidden);
+          salida.textContent=real?'REAL · Esperando movimiento reportado':'DEMO · Control virtual';
+        }).catch(()=>salida.textContent='El visor 3D requiere WebGL 2 disponible.');
+      }
+      if(real && !puedeReal){parar();reiniciar();}
+    },
+    mostrar(on){visor?.visible(on);},
+    cambiar(on){reiniciar();real=on;destino.value=on?'real':'demo';
+      salida.textContent=on?'REAL · Pose desconocida hasta recibir movimiento':'DEMO · Control virtual';},
+    parar:pararVista,
+    auxiliar(code){return visor?.auxiliar(code);},
+    local(code){
+      if(!visor || !nombres[code])return false;
+      const estado=visor.orden(code,true);
+      salida.textContent='DEMO · '+nombres[code]+(estado==null?'':estado?' activado':' apagado');
+      return true;
+    },
+    evento(e, mantenido){
+      if(!real || e?.evento!=='movimiento' || Number(e.id_vehiculo)!==Number(unidad) || !Number.isInteger(e.codigo) || !nombres[e.codigo])return;
+      const t=Date.parse(e.timestamp), key=e.id_evento??(e.timestamp+'/'+e.codigo);
+      if(!Number.isFinite(t) || t<minimo-1000 || t<ultimo || Date.now()-t>10000 || t>Date.now()+10000 || vistos.has(key))return;
+      if(t!==ultimo)vistos.clear();vistos.add(key);ultimo=t;
+      visor?.orden(e.codigo,mantenido,performance.now());
+      salida.textContent='REAL · '+nombres[e.codigo]+' reportado · pose estimada';
+    }
+  };
+}

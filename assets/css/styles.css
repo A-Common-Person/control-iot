@@ -292,7 +292,7 @@ button, .btn, select, .joystick { touch-action: manipulation; -webkit-tap-highli
 }
 .btn.btn-aux.is-on { border-color: rgba(61, 220, 132, .55); }
 .btn.btn-aux.is-on .toggle-badge { color: #0e1a12; background: var(--ok); }
-.btn.btn-aux.is-off { border-color: #4a545f; }
+.btn.btn-aux.is-off { background: #242b32; border-color: #4a545f; }
 .btn.btn-aux.is-off i { color: var(--muted); }
 .btn.btn-aux.is-off .toggle-badge { color: var(--text); background: #3a434c; }
 
@@ -552,7 +552,7 @@ body[data-preview] .layout, body[data-preview] .monitor { height: auto; overflow
 .demo-editor-step label { display: inline-block; width: min(48%, 10rem); margin: .55rem .4rem .4rem 0; }
 .demo-step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .demo-step-actions output { margin: 0; }
-body[data-preview] #aux-controls :is([data-action="demo"], .toggle-badge) { display: none; }
+body[data-preview] #aux-controls [data-action="demo"] { display: none; }
 body[data-preview] .joystick[inert] { opacity: .5; }
 body[data-preview] .admin-view .panel h2, .preview-control h2, .demo-editor h2 {
   position: static; width: auto; height: auto; margin: 0 0 .75rem; overflow: visible; clip: auto; white-space: normal;
@@ -566,3 +566,12 @@ body[data-preview] .session-bar :focus-visible { outline: 2px solid var(--yellow
 }
 #practica-integrada { grid-column: 1 / -1; width: 100%; min-width: 0; }
 #practica-integrada iframe { display: block; width: 100%; height: 720px; border: 0; }
+
+.twin-panel { grid-column:1 / -1; min-width:0; }
+.twin-panel[hidden] { display:none; }
+.twin-panel canvas { display:block; width:100%; height:clamp(215px,35vh,400px); border-radius:8px; background:#dde1df; touch-action:none; }
+.twin-controls { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; padding:.45rem 0; }
+.twin-controls h2,.twin-controls output { margin:0 auto 0 0; }
+.twin-controls label { display:flex; align-items:center; gap:.5rem; }
+.twin-panel:fullscreen canvas { height:75vh; }
+#view-control[data-virtual] [aria-labelledby="h-demo"] { display:none; }

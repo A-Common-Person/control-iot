@@ -1,8 +1,9 @@
+import { crearGemelo } from '../gemelo/twin-sync.js';
 import { getTestControl, sendControlOrder } from './api.js';
 import { CONFIG } from './config.js';
 import { friendlyMessage } from './errors.js';
 import { createJoystick, DIRECCIONES } from './joystick.js';
-import { setAction } from './ui.js';
+import { renderToggle, setAction } from './ui.js';
 import { crearPanel } from '../modos/panel.js';
 
 const DETENER = 9;
@@ -30,6 +31,11 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let selection = 0;
   let lastAction = 0;
   const pending = new Map();
+  const estadosAux = new Map();
+  function estadoAux() {
+    if (!estadosAux.has(link)) estadosAux.set(link, {sonido:true, luz:true});
+    return estadosAux.get(link);
+  }
   let token = null;
   let pruebaAdmin = false;
   let mantenido = false;
@@ -41,10 +47,42 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let gesto = null;
   let demoActive = false;
   const disponible = () => Boolean(visible && unit && token && !pruebaAdmin && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
+  const panelGemelo = document.getElementById('gemelo');
+  const codigosVirtuales = new Set(Object.keys(NOMBRES).map(Number));
+  let monitorListo = false;
+  const gemelo = crearGemelo(panelGemelo, NOMBRES, () => {
+    direccion = null;
+    soltar();
+    if (pending.has('movimiento')) send(DETENER);
+    modos.limpiar();
+  });
+  const virtual = () => visible && !pruebaAdmin && gemelo.virtual;
+  const puedeReal = () => Boolean(link && token && canalListo && monitorListo && !accesoDenegado && allowed.has(DETENER));
+  panelGemelo.querySelector('[data-destino]').onchange = event => {
+    const real = event.target.value === 'real' && puedeReal();
+    if (!virtual()) detener();
+    modos.reset();
+    joysticks.forEach(({joystick})=>joystick.reset());
+    direccion=null;
+    gemelo.cambiar(real);
+    for (const accion of ['sonido','luz']) renderToggle(accion,real?estadoAux()[accion]:true);
+    if (!real) onDemoState?.(null);
+    watchAfterTargetChange();
+  };
+  function watchAfterTargetChange() {
+    clearTimeout(timer);
+    renderButtons();
+    if (visible && unit) refresh(++selection);
+  }
+  panelGemelo.querySelector('[data-parar]').onclick = () => detener();
+  const pantalla = panelGemelo.querySelector('[data-ampliar]');
+  pantalla.hidden = !document.fullscreenEnabled;
+  pantalla.onclick = () => document.fullscreenElement ? document.exitFullscreen() : panelGemelo.requestFullscreen();
   const modos = crearPanel({
-    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), visionLista: disponible() && canalListo && mantenido, ocupado: pending.size > 0}),
+    contexto: () => ({unidad: unit, token, virtual:virtual(), codigos: virtual()?codigosVirtuales:allowed, disponible: virtual() || disponible(), visionLista: virtual() || (disponible() && canalListo && mantenido), ocupado: pending.size > 0}),
     enviar: enviarPractica, nombres: NOMBRES,
     parar() {
+      gemelo.parar();
       direccion = null;
       soltar();
       if (pending.has('movimiento')) send(DETENER);
@@ -53,21 +91,24 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   });
 
   function renderButtons() {
-    modos.actualizar(Boolean(visible && unit && token && !pruebaAdmin), disponible(), canalListo && mantenido);
+    gemelo.actualizar(visible && token && !pruebaAdmin ? unit : null, puedeReal());
+    document.getElementById("view-control").toggleAttribute("data-virtual",virtual());
+    modos.actualizar(Boolean(visible && unit && token && !pruebaAdmin), virtual() || disponible(), virtual() || (canalListo && mantenido));
+    if(virtual()) status.textContent='DEMO · Solo se mueve el modelo de la unidad '+unit+'.';
     const estadoCanal = document.getElementById('camara-canal');
-    const transporte = accesoDenegado ? 'Acceso denegado para esta sesión.'
+    const transporte = virtual() ? 'Visión controla el modelo virtual.' : accesoDenegado ? 'Acceso denegado para esta sesión.'
       : !disponible() ? 'Esperando el enlace de la unidad asignada con el ESP8266.'
       : !mantenido ? 'El ESP8266 debe admitir el mando continuo para usar Visión.'
       : canalListo ? 'Control por gestos continuo conectado.'
       : 'Esperando el WSS de mando continuo.';
     if (estadoCanal.textContent !== transporte) estadoCanal.textContent = transporte;
     const usable = visible && link && (!pruebaAdmin || canalListo);
-    stop.disabled = !demoActive && (!usable || !allowed.has(DETENER) || pending.has('detener'));
+    stop.disabled = !virtual() && !demoActive && (!usable || !allowed.has(DETENER) || pending.has('detener'));
     for (const button of aux) {
-      button.disabled = modos.alternativo || !usable || !allowed.has(BOTONES[button.dataset.action]) || pending.size !== 0 || !!gesto || demoActive;
+      button.disabled = modos.alternativo || !virtual() && (!usable || !allowed.has(BOTONES[button.dataset.action]) || pending.size !== 0 || !!gesto || demoActive);
     }
     for (const { root, codigos } of joysticks) {
-      root.inert = modos.alternativo || demoActive || !usable || !mantenido || !canalListo || !codigos.some((codigo) => allowed.has(codigo));
+      root.inert = modos.alternativo || !virtual() && (demoActive || !usable || !mantenido || !canalListo || !codigos.some((codigo) => allowed.has(codigo)));
     }
     onManualBusy?.(Boolean(gesto) || pending.size > 0);
   }
@@ -77,11 +118,16 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       const { data } = await getTestControl(unit);
       if (current !== selection) return;
       const nuevoEnlace = data?.dispositivo_en_linea ? data.id_enlace : null;
-      if (link && link !== nuevoEnlace) modos.limpiar();
+      if (link && link !== nuevoEnlace && !virtual()) { modos.limpiar(); gemelo.cambiar(false); }
       link = nuevoEnlace;
+      if (link && !virtual()) {
+        const estado = estadoAux();
+        renderToggle('sonido', estado.sonido);
+        renderToggle('luz', estado.luz);
+      }
       allowed = new Set(data?.codigos_habilitados ?? []);
       mantenido = data?.mantenido === true;
-      onDemoState?.(pruebaAdmin && !canalListo ? null : data);
+      onDemoState?.(virtual() || (pruebaAdmin && !canalListo) ? null : data);
       if (gesto && (!link || gesto.enlace !== link || !allowed.has(direccion?.codigo))) {
         direccion = null;
         soltar();
@@ -92,6 +138,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
         if (!allowed.has(DETENER)) message += ' La unidad requiere un comando DETENER activo.';
         else if (!mantenido) message += ' Carga el sketch actualizado para habilitar el joystick.';
       }
+      if (virtual()) message='DEMO · Solo se mueve el modelo de la unidad '+unit+'.';
       if (status.textContent !== message) status.textContent = message;
     } catch (error) {
       if (current !== selection) return;
@@ -168,6 +215,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
         if (gesto.soltando && !gesto.resuelto) setAction('Palanca suelta. El movimiento se canceló antes de iniciar.');
         if (!gesto.soltando) direccion = null;
         gesto = null;
+        gemelo.parar();
         renderButtons();
         iniciarGesto();
       }
@@ -175,7 +223,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     canal.addEventListener('close', (event) => {
       if (socket !== canal) return;
       accesoDenegado = event.code === 4401 || event.code === 4403;
-      if (modos.alternativo) modos.limpiar();
+      if (modos.alternativo && !virtual()) modos.limpiar();
       if (gesto) setAction('Se cerró el canal del joystick. Suelta el mando antes de volver a intentar.', 'error');
       cerrarCanal();
       if (!accesoDenegado) reintento = setTimeout(abrirCanal, 1500);
@@ -207,12 +255,19 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
 
   function soltar() {
     if (gesto && !gesto.soltando) {
+      gemelo.parar();
       gesto.soltando = true;
       transmitir({ tipo: 'soltar', id_gesto: gesto.id });
     }
   }
 
   function cambiarDireccion(origen, codigo) {
+    if (virtual()) {
+      if (modos.alternativo || (direccion && direccion.origen !== origen)) return;
+      direccion = codigo ? {origen,codigo} : null;
+      gemelo.local(codigo || DETENER);
+      return;
+    }
     if (!mantenido || demoActive || modos.alternativo) return;
     if (direccion && direccion.origen !== origen) return;
     if (!codigo || !allowed.has(codigo)) {
@@ -227,7 +282,14 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     else if (!gesto.soltando) transmitir({ tipo: 'cambiar', id_gesto: gesto.id, codigo });
   }
 
+  function ordenVirtual(codigo) {
+    const aplicada=gemelo.local(codigo);
+    if(aplicada && (codigo===13 || codigo===15))renderToggle(codigo===13?'sonido':'luz',gemelo.auxiliar(codigo));
+    return aplicada;
+  }
+
   async function enviarPractica(codigo, origen) {
+    if (virtual()) return ordenVirtual(codigo);
     if (!disponible() || !allowed.has(codigo)) return false;
     const continuo = [1,2,3,4,5,6,10,11].includes(codigo);
     if (!continuo && codigo !== DETENER && gesto) {
@@ -268,6 +330,8 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   }
 
   function detener() {
+    gemelo.parar();
+    if (virtual()) { modos.limpiar(); direccion=null; joysticks.forEach(({joystick})=>joystick.reset()); gemelo.local(DETENER); return; }
     modos.limpiar();
     direccion = null;
     if (gesto) soltar();
@@ -277,6 +341,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   }
 
   async function send(codigo, origen = 'manual') {
+    if (virtual()) return ordenVirtual(codigo);
     if (codigo !== DETENER && gesto) return;
     if (!visible || !link || (demoActive && codigo !== DETENER)) return;
     const isStop = codigo === DETENER;
@@ -285,6 +350,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       return;
     }
     if (isStop ? pending.has('detener') : pending.size !== 0) return;
+    const enlaceOrden = link;
     const operation = ++lastAction;
     const key = isStop ? 'detener' : 'movimiento';
     const idMovimiento = isStop ? pending.get('movimiento')?.idMovimiento ?? null : crypto.randomUUID();
@@ -294,6 +360,12 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     try {
       const { data } = await sendControlOrder(unit, { codigo, id_enlace: link, id_movimiento: idMovimiento });
       if (operation !== lastAction) return;
+      if (data?.orden_confirmada && data.detencion_confirmada && [13,15].includes(codigo) && link === enlaceOrden) {
+        const accion = codigo === 13 ? 'sonido' : 'luz';
+        const estado = estadoAux();
+        estado[accion] = !estado[accion];
+        renderToggle(accion, estado[accion]);
+      }
       if (data?.orden_confirmada && data.detencion_confirmada) {
         setAction(isStop ? 'DETENER confirmado.' : `${NOMBRES[codigo]} y DETENER confirmados.`, 'ok');
         return true;
@@ -318,9 +390,8 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   for (const button of aux) {
     const codigo = BOTONES[button.dataset.action];
     if (!codigo) continue;
-    button.classList.remove('is-on');
-    button.removeAttribute('aria-pressed');
-    button.setAttribute('aria-label', NOMBRES[codigo]);
+    if ([13,15].includes(codigo)) renderToggle(button.dataset.action, true);
+    else button.setAttribute('aria-label', NOMBRES[codigo]);
     button.addEventListener('click', () => send(codigo));
   }
   stop.addEventListener('click', detener);
@@ -330,13 +401,14 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   renderButtons();
 
   return {
-    monitor: modos.monitor,
-    evento: modos.evento,
+    monitor(estado) { monitorListo = estado === 'open'; modos.monitor(estado); renderButtons(); },
+    evento(e) { modos.evento(e); gemelo.evento(e, Boolean(gesto && !gesto.soltando && direccion?.codigo===e.codigo)); },
     select(id, accessToken = null, administrador = false) {
       if (unit === id && token === accessToken) return;
       modos.reset();
       if (pending.has('movimiento')) send(DETENER);
       cerrarCanal();
+      monitorListo=false;
       unit = id;
       token = accessToken;
       pruebaAdmin = administrador;
@@ -362,6 +434,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       if (!shown && pending.has('movimiento')) send(DETENER);
       if (!shown) modos.reset();
       visible = shown;
+      gemelo.mostrar(shown);
       if (!visible) cerrarCanal();
       watch();
       abrirCanal();

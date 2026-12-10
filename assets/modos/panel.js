@@ -40,6 +40,7 @@ export function crearPanel({contexto, enviar, parar}) {
     if (!vigente()) throw Error('Abre la práctica desde Control.');
     return {
       unidad, apiBase: CONFIG.API_BASE_URL,
+      get virtual() { return vigente() && contexto().virtual; },
       get token() { return vigente() ? contexto().token : null; },
       get codigos() { return vigente() ? new Set(contexto().codigos) : new Set(); },
       get disponible() { return vigente() && contexto().disponible; },

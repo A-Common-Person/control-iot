@@ -13,7 +13,7 @@ const mic=new AudioManager(wave);
 let connected=false, restOK=false, remote=el('mode').value==='aws', request=null, loggingIn=false, audioUrl=null;
 const provider=()=>el('provider').value;
 const allowed=()=>remote ? unidad.codigos : labels;
-const ready=()=>!loggingIn && (!remote || (unidad.disponible && restOK && unidad.token)) &&
+const ready=()=>!loggingIn && (!remote || (unidad.disponible && (unidad.virtual || restOK) && unidad.token)) &&
   (provider()==='local' || Boolean(unidad.token));
 const controller=new Controller({send,update,ready,canStop:()=>!remote || Boolean(unidad.token && restOK),
   cancelCapture:()=>{mic.cancel();request?.abort();},validate:p=>checkProposal(p,rows,allowed())});
@@ -58,7 +58,7 @@ const ws=observar((message,ok)=>{
 async function send(code) {
   if(!remote){log('Local · '+labels.get(code));return;}
   await unidad.enviar(code);
-  const mensaje=labels.get(code)+' · orden confirmada';
+  const mensaje=labels.get(code)+(unidad.virtual?' · modelo virtual':' · orden confirmada');
   el('http').textContent=mensaje;log(mensaje);
 }
 async function health() {
@@ -302,3 +302,5 @@ for(const r of rows) {
 el('dialog-help').hidden=!isDialog();
 el('provider').options[0].disabled=isDialog();
 wave(null); update(controller.state,''); health();
+
+if(unidad.virtual) el('mode').querySelector('[value=aws]').textContent='Gemelo digital · DEMO';
