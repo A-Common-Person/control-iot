@@ -38,10 +38,15 @@ export function crearVisor(panel, mostrarLatencia) {
     tono.frequency.value=540;tono.start();tono.stop(audio.currentTime+.15);
   }
   orbit.addEventListener('change',()=>{dirty=true;});
-  function reset(){
+  function volverAlInicio(){
     model.root.position.set(0,0,0);model.root.rotation.set(0,0,0);
-    model.nodes.turret_pivot.rotation.y=0;model.updateArmKinematics(.55);model.setLight(true);
-    motion=new TwinMotion(model,{onSound:sonar});dirty=true;sostenido=false;recibido=null;centrar();
+    motion.turretYaw=0;motion.digPhase=.55;
+    model.nodes.turret_pivot.rotation.y=0;model.updateArmKinematics(motion.digPhase);
+    dirty=true;recibido=null;centrar();
+  }
+  function reset(){
+    model.setLight(true);
+    motion=new TwinMotion(model,{onSound:sonar});sostenido=false;volverAlInicio();
   }
   reset();
   new ResizeObserver(()=>{
@@ -58,7 +63,7 @@ export function crearVisor(panel, mostrarLatencia) {
     renderer.render(scene,camera);
     if(recibido!==null){mostrarLatencia(Math.round(performance.now()-recibido));recibido=null;}
   }
-  return {reset, auxiliar(code){return code===15?model.lightEnabled:motion.soundEnabled;}, visible(on){dirty=true;renderer.setAnimationLoop(on?frame:null);},
+  return {reset, volverAlInicio, auxiliar(code){return code===15?model.lightEnabled:motion.soundEnabled;}, visible(on){dirty=true;renderer.setAnimationLoop(on?frame:null);},
     orden(code, mantener, inicio=null){
       dirty=true;sostenido=mantener;recibido=inicio;
       motion.setCommand(code);

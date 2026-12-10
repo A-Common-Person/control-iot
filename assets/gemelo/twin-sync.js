@@ -17,6 +17,7 @@ export function crearGemelo(panel, nombres, parar) {
         salida.textContent='Cargando excavadora…';
         carga=import('./visor.js').then(({crearVisor})=>{
           visor=crearVisor(panel, ms=>latencia.textContent=ms+' ms de recepción a renderizado');
+          panel.querySelector('[data-reiniciar]').disabled=false;
           visor.visible(!panel.hidden);
           salida.textContent=real?'REAL · Esperando movimiento reportado':'DEMO · Control virtual';
         }).catch(()=>salida.textContent='El visor 3D requiere WebGL 2 disponible.');
@@ -26,6 +27,11 @@ export function crearGemelo(panel, nombres, parar) {
     mostrar(on){visor?.visible(on);},
     cambiar(on){reiniciar();real=on;destino.value=on?'real':'demo';
       salida.textContent=on?'REAL · Pose desconocida hasta recibir movimiento':'DEMO · Control virtual';},
+    volverAlInicio(){
+      visor?.volverAlInicio();
+      salida.textContent=real?'REAL · Origen virtual restablecido':'DEMO · Posición inicial';
+      latencia.textContent='';
+    },
     parar:pararVista,
     auxiliar(code){return visor?.auxiliar(code);},
     local(code){

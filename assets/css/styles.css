@@ -575,3 +575,24 @@ body[data-preview] .session-bar :focus-visible { outline: 2px solid var(--yellow
 .twin-controls label { display:flex; align-items:center; gap:.5rem; }
 .twin-panel:fullscreen canvas { height:75vh; }
 #view-control[data-virtual] [aria-labelledby="h-demo"] { display:none; }
+
+.control-activo { display: contents; }
+@media (min-width: 960px) {
+  #view-control:has(#gemelo:not([hidden])) {
+    max-width: 1500px;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas: "modos modos" "controles gemelo" "mensajes gemelo";
+    align-items: start;
+    align-content: start;
+  }
+  #view-control:has(#gemelo:not([hidden])) #barra-modos { grid-area: modos; }
+  #view-control:has(#gemelo:not([hidden])) .control-activo {
+    display: grid;
+    grid-area: controles;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+  }
+  #gemelo:not([hidden]) { grid-area: gemelo; }
+  #gemelo:not([hidden]):not(:fullscreen) { position: sticky; top: .75rem; }
+  #gemelo:not([hidden]) + .side { grid-area: mensajes; }
+}

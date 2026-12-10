@@ -75,6 +75,10 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     if (visible && unit) refresh(++selection);
   }
   panelGemelo.querySelector('[data-parar]').onclick = () => detener();
+  panelGemelo.querySelector('[data-reiniciar]').onclick = () => {
+    if (virtual()) detener();
+    gemelo.volverAlInicio();
+  };
   const pantalla = panelGemelo.querySelector('[data-ampliar]');
   pantalla.hidden = !document.fullscreenEnabled;
   pantalla.onclick = () => document.fullscreenElement ? document.exitFullscreen() : panelGemelo.requestFullscreen();
