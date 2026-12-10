@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Laboratorio de gestos · IoT 5.1</title><meta name="theme-color" content="#171b1f"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&amp;family=Barlow+Condensed:wght@600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap"><link rel="icon" href="favicon.svg"><link rel="stylesheet" href="vendor/bootstrap-grid.min.css"><link rel="stylesheet" href="css/styles.css"></head>
 <body>
-<nav class="view-nav" aria-label="Secciones del laboratorio"><div class="container"><a href="#control">Control</a><a href="#pruebas">Pruebas</a><a href="#guia">Gestos</a><a href="#registro">Registro</a></div></nav>
-<main class="container" id="control"><h1>Control por gestos</h1><p class="intro">Ensaya los gestos con la cámara o conecta el carrito asignado para moverlo mientras mantienes la seña. Vuelve a neutral para detenerlo.</p>
+<nav class="view-nav" aria-label="Secciones del laboratorio"><div class="container"><a href="#control">Control</a><a href="#guia">Gestos</a><a href="#registro">Registro</a></div></nav>
+<main class="container" id="control"><h1>Control por gestos</h1><p class="intro">Con la cámara encendida, muestra un puño en el modo de dedos y espera «Listo para la seña». Cada seña estable envía una orden breve al carrito asignado. Vuelve a neutral para repetirla.</p>
 <div class="layout"><section class="card"><div class="bar"><h2>Cámara</h2><span id="count">0 manos</span></div>
 <div class="viewport"><video id="video" muted playsinline></video><canvas id="canvas"></canvas><div id="placeholder"><span class="lens" aria-hidden="true">◎</span><b>Vista de la cámara</b><span>El video se procesa en este dispositivo.</span></div></div>
 <div class="pad"><div class="actions"><button id="open">Iniciar cámara</button><button id="close" disabled>Cerrar cámara</button><button id="calibrate" disabled>Calibrar centro</button></div>
@@ -11,16 +11,9 @@
 <label id="altura-option" class="check" hidden><input type="checkbox" id="altura" checked> Subir o bajar la mano para avanzar o retroceder</label>
 <label id="tilt-option" class="check" hidden><input type="checkbox" id="tilt"> Usar inclinación con la izquierda</label><label class="check"><input type="checkbox" id="swap"> Invertir etiquetas de lateralidad</label>
 <dl><dt>Estado</dt><dd id="state">Desarmado</dd><dt>Gesto candidato</dt><dd id="candidate">—</dd><dt>Última orden local</dt><dd id="order">—</dd><dt>Último gesto de movimiento recibido por WSS (unidad <span data-unidad></span>)</dt><dd id="ws-motion">—</dd></dl>
-<button id="publish" type="button">Conectar al carrito</button><button id="start" disabled>Activar simulación</button><button id="stop">■ &nbsp; DETENER</button></section></div>
-<section class="card pad pruebas" id="pruebas"><h2>Pruebas guiadas</h2>
-<label for="caso">Prueba en simulación local</label> <select id="caso"></select>
-<p id="pasos"></p><p><b>Secuencia esperada</b> · <span id="esperado"></span></p>
-<div class="actions"><button id="probar">Iniciar prueba</button><button id="cancelar" disabled>Cancelar prueba</button></div>
-<p role="status" id="progreso">Inicia la cámara para hacer una prueba.</p>
-<details><summary id="cobertura"></summary><p id="pendientes"></p></details>
-<div class="tabla"><table><caption>Resultados de esta sesión</caption><thead><tr><th>Hora</th><th>Prueba</th><th>Órdenes observadas</th><th>Resultado</th></tr></thead><tbody id="resultados"></tbody></table></div></section>
+<button id="publish" type="button">Conectar al carrito</button><button id="start" disabled>Activar control por gestos</button><button id="stop">■ &nbsp; DETENER</button></section></div>
 <div class="lower"><section class="card pad"><h2 id="guia">Guía de gestos</h2><div id="guide"></div></section><section class="card pad"><h2 id="registro">Registro de la sesión</h2><ol id="log"><li>Esperando actividad</li></ol>
 <h2>Eventos de la unidad <span data-unidad></span></h2>
-<dl><dt>Confirmación del carrito</dt><dd id="http">Solo simulación local</dd><dt>Último evento WSS</dt><dd id="event">—</dd></dl></section></div>
+<dl><dt>Confirmación del carrito</dt><dd id="http">Esperando al carrito asignado</dd><dt>Último evento WSS</dt><dd id="event">—</dd></dl></section></div>
 </main>
 <footer class="container">Práctica individual de IoT · Detección de manos con Google MediaPipe</footer><script type="module" src="js/app.js"></script></body></html>

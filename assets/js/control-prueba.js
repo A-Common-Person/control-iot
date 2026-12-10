@@ -43,7 +43,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let demoActive = false;
   const disponible = () => Boolean(visible && unit && token && !pruebaAdmin && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
   const modos = crearPanel({
-    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), visionLista: disponible() && canalListo && mantenido, ocupado: pending.size > 0}),
+    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), visionLista: disponible(), ocupado: pending.size > 0}),
     enviar: enviarPractica, nombres: NOMBRES,
     parar() {
       direccion = null;
@@ -57,8 +57,9 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     modos.actualizar(Boolean(visible && unit && token && !pruebaAdmin), disponible(), canalListo && mantenido);
     const estadoCanal = document.getElementById('camara-canal');
     const transporte = accesoDenegado ? 'Acceso denegado para esta sesión.'
-      : canalListo && mantenido ? 'Canal WSS de control continuo listo. Cada movimiento requiere confirmación del ESP8266.'
-      : 'Esperando WSS de control y firmware de movimiento continuo.';
+      : !disponible() ? 'Esperando el enlace de la unidad asignada con el ESP8266.'
+      : aceptaPulsos && canalListo ? 'Cámara conectada al carrito por el WSS de control.'
+      : 'Cámara conectada mediante la API de control y el WSS del dispositivo.';
     if (estadoCanal.textContent !== transporte) estadoCanal.textContent = transporte;
     const usable = visible && link && (!pruebaAdmin || canalListo);
     stop.disabled = !demoActive && (!usable || !allowed.has(DETENER) || pending.has('detener'));
@@ -230,6 +231,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
 
   async function enviarPractica(codigo, origen) {
     if (!disponible() || !allowed.has(codigo)) return false;
+    if (origen === 'vision') return send(codigo, origen);
     const continuo = [1,2,3,4,5,6,10,11].includes(codigo);
     if (!continuo && codigo !== DETENER && gesto) {
       if (!await enviarPractica(DETENER, origen) || !modos.esActual(origen) || !disponible()) return false;

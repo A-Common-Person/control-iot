@@ -5,7 +5,6 @@ import {openCamera,closeCamera} from './camera.js';
 import {createTracker,track} from './hand-tracker.js';
 import {el,draw,guide,log} from './ui.js';
 import {control as unidad, observar} from '../../contexto.js';
-import {panelPruebas} from './panel-pruebas.js';
 const video=el('video'),canvas=el('canvas'), mode=el('mode');
 const easyPair=()=>mode.value==='auto' && !el('tilt').checked;
 const leftRole=()=>easyPair()?'pairedFingers':'pairedDrive';
@@ -15,7 +14,7 @@ let sampleCenter=null;
 let neutralSince = null;
 let awaitingCameraStart = false;
 function prepareCameraStart() {
-  awaitingCameraStart = publisher.enabled && Boolean(cancelLoop) && !control.iniciado && !el('caso').disabled;
+  awaitingCameraStart = publisher.enabled && Boolean(cancelLoop) && !control.iniciado;
   if (awaitingCameraStart) {
     neutralSince = null;
     el('help').textContent = el('start').disabled ? 'Calibra el centro para publicar con la cámara.' :
@@ -25,18 +24,18 @@ function prepareCameraStart() {
 }
 const publishButton = el('publish');
 let conectado = false;
-let destino = 'carrito';
+let envioActual = 0;
 let requiereRearmar = false;
 function sincronizarDestino() {
-  const listo = destino === 'carrito' && unidad.visionLista && !requiereRearmar;
+  const listo = unidad.visionLista && !requiereRearmar;
   if (listo !== conectado) {
     if (control.iniciado) stop('Cambio de conexión del carrito');
     habilitar(listo);
     if (listo) prepareCameraStart();
   }
-  if (destino === 'carrito' && !listo) {
+  if (!listo) {
     el('http').textContent = requiereRearmar ? 'Control interrumpido. Pulsa Reconectar carrito.' :
-      'Esperando WSS de control autenticado y ESP8266 con control continuo.';
+      'Esperando el enlace autenticado del ESP8266 de esta unidad.';
     publishButton.textContent = 'Reconectar carrito';
   }
   ready();
@@ -44,20 +43,23 @@ function sincronizarDestino() {
 function habilitar(valor) {
   conectado = valor;
   publishButton.textContent = valor ? 'Desconectar el carrito' : 'Conectar al carrito';
-  el('start').textContent = valor || destino === 'carrito' ? 'Activar control por gestos' : 'Activar simulación';
-  el('http').textContent = valor ? 'Esperando una seña para enviar por WSS' : 'Solo simulación local';
+  el('start').textContent = 'Activar control por gestos';
+  el('http').textContent = valor ? 'Esperando una seña para enviar por WSS' : 'Envío al carrito desactivado';
 }
 const publisher = {
   get enabled(){ return conectado; },
   async emit(code) {
     if (!conectado) return;
+    const envio = ++envioActual;
     try {
       el('http').textContent = names.get(code) + ' · esperando confirmación del ESP8266';
       await unidad.enviar(code);
+      if (envio !== envioActual) return;
       const mensaje = names.get(code) + ' · orden confirmada · unidad ' + unidad.unidad;
       el('http').textContent = mensaje;
       log(mensaje);
     } catch (e) {
+      if (envio !== envioActual) return;
       requiereRearmar = true;
       habilitar(false);
       stop(e.message);
@@ -69,9 +71,9 @@ const publisher = {
 };
 publishButton.onclick = () => {
   if (conectado) {
-    stop('Envío desactivado'); destino = 'local'; habilitar(false);
+    stop('Envío desactivado'); requiereRearmar = true; habilitar(false);
   } else {
-    destino = 'carrito'; requiereRearmar = false;
+    requiereRearmar = false;
   }
   sincronizarDestino();
 };
@@ -81,18 +83,8 @@ const control=controller((code,reason)=>{
   if (code === 9 && ['Seguimiento perdido o gesto ambiguo','Cámara sin fotogramas','Ambos puños'].includes(reason)) {
     el('help').textContent = reason + '. Coloca la mano en reposo y vuelve a activar el control.';
   }
-  const evidencia=reason==='Seguimiento perdido o gesto ambiguo' && !lastHands.length?'Mano fuera del encuadre':reason;
-  pruebas.record(code,evidencia);
   publisher.emit(code);
 });
-const pruebas=panelPruebas(caso=>{
-  if(!cancelLoop) return false;
-  stop('Prueba guiada local'); destino='local'; habilitar(false);
-  mode.value=caso.dual?'auto':'fingers';change();
-  if(caso.dual)el('help').textContent=caso.vision?'Sigue los pasos de reconocimiento de ambas manos.':'La prueba calibra el centro automáticamente.';
-  else control.iniciar();
-  status();return true;
-},()=>control.iniciado,()=>stop('Prueba cancelada'));
 function status(){
   el('state').textContent = control.iniciado
     ? (control.neutralConfirmado ? 'Listo para la seña' : 'Esperando posición de reposo')
@@ -104,7 +96,7 @@ function ready(){
   el('altura-option').hidden=mode.value!=='drive';
   const needsCenter=mode.value==='drive' || (mode.value==='auto' && !easyPair());
   el('calibrate').disabled=!cancelLoop || !needsCenter;
-  el('start').disabled=(destino === 'carrito' && !conectado) || !cancelLoop || (needsCenter && !center);
+  el('start').disabled=(!conectado) || !cancelLoop || (needsCenter && !center);
 }
 function frame(result,now){
   lastFrame=performance.now();
@@ -129,9 +121,7 @@ function frame(result,now){
       prepareCameraStart();
     }
   }
-  pruebas.frame(lastHands,now,g=>{center={x:g.x,z:g.z};control.iniciar({neutralConfirmado:true});ready();},center,control.activo,leftRole());
   let code=interpret(lastHands,mode.value,center,control.activo,true,leftRole());
-  if(pruebas.requiresPair && lastHands.length!==2)code=null;
   if(owner && !lastHands.some(h=>h.side===owner) && code!==9) code=null;
   neutralSince = code === 0 ? (neutralSince ?? performance.now()) : null;
   if (awaitingCameraStart && !el('start').disabled && neutralSince !== null &&
@@ -156,7 +146,6 @@ function frame(result,now){
 function close(reason){
   document.body.classList.remove('camera-on');
   generation++;stop(reason);cancelLoop?.();cancelLoop=null;model?.close();model=null;closeCamera(video);
-  if(pruebas.preparing)pruebas.cancel();
   lastHands=[];center=null;el('placeholder').hidden=false;draw(canvas,[]);
   el('count').textContent='0 manos';el('candidate').textContent='—';
   el('close').disabled=true;el('open').disabled=starting;el('calibrate').disabled=true;ready();
@@ -188,7 +177,7 @@ el('calibrate').onclick=()=>{
   center=null;sampleCenter=captureCenter();ready();
   el('help').textContent=mode.value==='auto'?'Mantén la palma izquierda abierta y quieta medio segundo.':'Muestra una sola palma abierta y mantenla quieta medio segundo.';
 };
-function change(){pruebas.cancel();stop('Cambio de configuración');center=null;guide(mode.value,easyPair(),frontDrive());ready();if(cancelLoop)instructions();}
+function change(){stop('Cambio de configuración');center=null;guide(mode.value,easyPair(),frontDrive());ready();if(cancelLoop)instructions();}
 mode.onchange=el('swap').onchange=el('tilt').onchange=el('altura').onchange=()=>{change();prepareCameraStart();};
 el('start').onclick=()=>{
   awaitingCameraStart=false;
@@ -208,5 +197,5 @@ function interrumpir(mensaje) { requiereRearmar=true; habilitar(false); close(me
 window.addEventListener('control-parar',e=>interrumpir(e.detail));
 window.addEventListener('pagehide',()=>interrumpir('Salida del control'));
 window.addEventListener('keydown',e=>{if(e.key==='Escape' && !e.repeat)el('stop').click();});
-setInterval(()=>{if(control.iniciado && performance.now()-lastFrame>200)stop('Cámara sin fotogramas');},100);
+setInterval(()=>{if(control.iniciado && performance.now()-lastFrame>800)stop('Cámara sin fotogramas');},100);
 guide(mode.value,easyPair());ready();
