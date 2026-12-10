@@ -25,10 +25,26 @@ function prepareCameraStart() {
 }
 const publishButton = el('publish');
 let conectado = false;
+let destino = 'carrito';
+let requiereRearmar = false;
+function sincronizarDestino() {
+  const listo = destino === 'carrito' && unidad.visionLista && !requiereRearmar;
+  if (listo !== conectado) {
+    if (control.iniciado) stop('Cambio de conexión del carrito');
+    habilitar(listo);
+    if (listo) prepareCameraStart();
+  }
+  if (destino === 'carrito' && !listo) {
+    el('http').textContent = requiereRearmar ? 'Control interrumpido. Pulsa Reconectar carrito.' :
+      'Esperando WSS de control autenticado y ESP8266 con control continuo.';
+    publishButton.textContent = 'Reconectar carrito';
+  }
+  ready();
+}
 function habilitar(valor) {
   conectado = valor;
   publishButton.textContent = valor ? 'Desconectar el carrito' : 'Conectar al carrito';
-  el('start').textContent = valor ? 'Activar control por gestos' : 'Activar simulación';
+  el('start').textContent = valor || destino === 'carrito' ? 'Activar control por gestos' : 'Activar simulación';
   el('http').textContent = valor ? 'Esperando una seña para enviar por WSS' : 'Solo simulación local';
 }
 const publisher = {
@@ -36,25 +52,29 @@ const publisher = {
   async emit(code) {
     if (!conectado) return;
     try {
+      el('http').textContent = names.get(code) + ' · esperando confirmación del ESP8266';
       await unidad.enviar(code);
       const mensaje = names.get(code) + ' · orden confirmada · unidad ' + unidad.unidad;
       el('http').textContent = mensaje;
       log(mensaje);
     } catch (e) {
+      requiereRearmar = true;
       habilitar(false);
       stop(e.message);
+      sincronizarDestino();
       el('http').textContent = e.message;
       log(e.message);
     }
   }
 };
 publishButton.onclick = () => {
-  if (conectado) { stop('Envío desactivado'); habilitar(false); return; }
-  if (!unidad.disponible) { el('help').textContent='Espera a que tu carrito esté en línea.'; return; }
-  stop('Cambio de destino'); habilitar(true); prepareCameraStart();
-  el('help').textContent='Carrito conectado. Muestra la posición neutral antes de dar una orden.';
+  if (conectado) {
+    stop('Envío desactivado'); destino = 'local'; habilitar(false);
+  } else {
+    destino = 'carrito'; requiereRearmar = false;
+  }
+  sincronizarDestino();
 };
-habilitar(unidad.disponible);
 const control=controller((code,reason)=>{
   el('order').textContent=names.get(code)+' · '+code;
   log(names.get(code)+' · '+reason);
@@ -67,7 +87,7 @@ const control=controller((code,reason)=>{
 });
 const pruebas=panelPruebas(caso=>{
   if(!cancelLoop) return false;
-  if(conectado){stop('Prueba guiada local'); habilitar(false);}
+  stop('Prueba guiada local'); destino='local'; habilitar(false);
   mode.value=caso.dual?'auto':'fingers';change();
   if(caso.dual)el('help').textContent=caso.vision?'Sigue los pasos de reconocimiento de ambas manos.':'La prueba calibra el centro automáticamente.';
   else control.iniciar();
@@ -84,7 +104,7 @@ function ready(){
   el('altura-option').hidden=mode.value!=='drive';
   const needsCenter=mode.value==='drive' || (mode.value==='auto' && !easyPair());
   el('calibrate').disabled=!cancelLoop || !needsCenter;
-  el('start').disabled=!cancelLoop || (needsCenter && !center);
+  el('start').disabled=(destino === 'carrito' && !conectado) || !cancelLoop || (needsCenter && !center);
 }
 function frame(result,now){
   lastFrame=performance.now();
@@ -177,28 +197,16 @@ el('start').onclick=()=>{
   control.iniciar({neutralConfirmado});
   owner=null;status();log(el('state').textContent);
 };
-el('stop').onclick=()=>{if(conectado && !control.iniciado)publisher.emit(9);stop('Botón DETENER');el('help').textContent='Desarmado. Pulsa Activar simulación para reanudar.';};
+el('stop').onclick=()=>{if(conectado && !control.iniciado)publisher.emit(9);stop('Botón DETENER');el('help').textContent='Desarmado. Vuelve a activar el control para reanudar.';};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)close('Página oculta');});
-observar(mensaje => {el('ws').textContent=mensaje;}, evento => {
+observar(sincronizarDestino, evento => {
   const linea=[evento.evento,evento.comando,evento.codigo,evento.timestamp].filter(v=>v!=null).join(' · ');
   el('event').textContent=linea;log('WSS · '+linea);
   if(evento.evento==='movimiento' && evento.codigo!==9)el('ws-motion').textContent=linea;
 });
-function interrumpir(mensaje) { habilitar(false); close(mensaje); }
+function interrumpir(mensaje) { requiereRearmar=true; habilitar(false); close(mensaje); sincronizarDestino(); }
 window.addEventListener('control-parar',e=>interrumpir(e.detail));
 window.addEventListener('pagehide',()=>interrumpir('Salida del control'));
 window.addEventListener('keydown',e=>{if(e.key==='Escape' && !e.repeat)el('stop').click();});
 setInterval(()=>{if(control.iniciado && performance.now()-lastFrame>200)stop('Cámara sin fotogramas');},100);
-el('inspect').onclick=async()=>{
-  const button=el('inspect');button.disabled=true;
-
-  el('api').textContent='Consultando…';
-  try{
-    el('rds').textContent='Sin verificar';
-    const health=await unidad.salud();
-    el('api').textContent=health.api==='ok'?'Disponible':'Estado desconocido';
-    el('rds').textContent=health.database==='ok'?'Disponible':(health.database??'Sin verificar');
-  }catch(e){el('api').textContent=e.message;log('API · '+e.message);interrumpir('Error de consulta HTTP');}
-  finally{button.disabled=false;}
-};
 guide(mode.value,easyPair());ready();

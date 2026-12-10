@@ -1,21 +1,13 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Laboratorio de gestos · IoT 5.1</title><meta name="theme-color" content="#171b1f"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&amp;family=Barlow+Condensed:wght@600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap"><link rel="icon" href="favicon.svg"><link rel="stylesheet" href="vendor/bootstrap-grid.min.css"><link rel="stylesheet" href="css/styles.css"></head>
-<body><header class="app-header"><div class="container">
-  <div class="top"><div class="brand"><img src="favicon.svg" alt="" width="38" height="38">CONTROL <strong>IoT</strong></div><span>Excavadora · Práctica 5.1</span></div>
-  <dl class="status-panel" aria-label="Conexión del laboratorio">
-    <div><dt>WebSocket WSS</dt><dd id="ws">Sin conectar</dd></div>
-    <div><dt>API AWS</dt><dd id="api">Sin verificar</dd></div>
-    <div><dt>Amazon RDS</dt><dd id="rds">Sin verificar</dd></div>
-  </dl>
-  <button id="inspect">Comprobar conexión</button>
-</div><div class="hazard" aria-hidden="true"></div></header>
+<body>
 <nav class="view-nav" aria-label="Secciones del laboratorio"><div class="container"><a href="#control">Control</a><a href="#pruebas">Pruebas</a><a href="#guia">Gestos</a><a href="#registro">Registro</a></div></nav>
 <main class="container" id="control"><h1>Control por gestos</h1><p class="intro">Ensaya los gestos con la cámara o conecta el carrito asignado para moverlo mientras mantienes la seña. Vuelve a neutral para detenerlo.</p>
 <div class="layout"><section class="card"><div class="bar"><h2>Cámara</h2><span id="count">0 manos</span></div>
 <div class="viewport"><video id="video" muted playsinline></video><canvas id="canvas"></canvas><div id="placeholder"><span class="lens" aria-hidden="true">◎</span><b>Vista de la cámara</b><span>El video se procesa en este dispositivo.</span></div></div>
 <div class="pad"><div class="actions"><button id="open">Iniciar cámara</button><button id="close" disabled>Cerrar cámara</button><button id="calibrate" disabled>Calibrar centro</button></div>
 <p id="lectura-manos" hidden></p><p id="help" role="status">Inicia la cámara para empezar.</p></div></section>
-<section class="card pad panel"><h2>Control local</h2><label for="mode">Modo de control</label><select id="mode"><option value="fingers">Conducir con los dedos</option><option value="drive">Conducir por inclinación</option><option value="tools">Una mano · mecanismos</option><option value="auto">Dos manos · izquierda conduce, derecha mecanismos</option></select>
+<section class="card pad panel"><h2>Control de la unidad <span data-unidad></span></h2><label for="mode">Modo de control</label><select id="mode"><option value="fingers">Conducir con los dedos</option><option value="drive">Conducir por inclinación</option><option value="tools">Una mano · mecanismos</option><option value="auto">Dos manos · izquierda conduce, derecha mecanismos</option></select>
 <label id="altura-option" class="check" hidden><input type="checkbox" id="altura" checked> Subir o bajar la mano para avanzar o retroceder</label>
 <label id="tilt-option" class="check" hidden><input type="checkbox" id="tilt"> Usar inclinación con la izquierda</label><label class="check"><input type="checkbox" id="swap"> Invertir etiquetas de lateralidad</label>
 <dl><dt>Estado</dt><dd id="state">Desarmado</dd><dt>Gesto candidato</dt><dd id="candidate">—</dd><dt>Última orden local</dt><dd id="order">—</dd><dt>Último gesto de movimiento recibido por WSS (unidad <span data-unidad></span>)</dt><dd id="ws-motion">—</dd></dl>

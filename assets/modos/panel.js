@@ -5,7 +5,7 @@ export function crearPanel({contexto, enviar, parar}) {
   const barra = document.getElementById('barra-modos');
   const espacio = document.getElementById('practica-integrada');
   const botones = [...barra.querySelectorAll('[data-modo]')];
-  let modo = 'manual', marco = null, monitor = 'inactive', disponible = false;
+  let modo = 'manual', marco = null, monitor = 'inactive', disponible = false, continuo = false;
   const notificar = (tipo, detalle) => {
     const hijo = marco?.contentWindow;
     if (hijo) hijo.dispatchEvent(new hijo.CustomEvent(tipo, {detail: detalle}));
@@ -43,6 +43,7 @@ export function crearPanel({contexto, enviar, parar}) {
       get token() { return vigente() ? contexto().token : null; },
       get codigos() { return vigente() ? new Set(contexto().codigos) : new Set(); },
       get disponible() { return vigente() && contexto().disponible; },
+      get visionLista() { return vigente() && contexto().visionLista; },
       get monitor() { return vigente() ? monitor : 'inactive'; },
       salud: getHealth,
       ajustarAltura(px) { if (vigente() && Number.isFinite(px)) actual.style.height = Math.ceil(px) + 'px'; },
@@ -65,9 +66,10 @@ export function crearPanel({contexto, enviar, parar}) {
     reset() { seleccionar('manual'); },
     monitor(estado) { monitor = estado; notificar('control-estado'); },
     evento(evento) { notificar('control-evento', evento); },
-    actualizar(visible, listo) {
+    actualizar(visible, listo, canalContinuo) {
       barra.hidden = document.getElementById('modos-unidad').hidden = !visible;
-      if (disponible !== listo) {
+      if (disponible !== listo || continuo !== canalContinuo) {
+        continuo = canalContinuo;
         disponible = listo;
         if (!listo) notificar('control-parar', 'El control de la unidad dejó de estar disponible.');
         notificar('control-estado');

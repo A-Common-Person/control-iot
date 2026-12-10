@@ -43,7 +43,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let demoActive = false;
   const disponible = () => Boolean(visible && unit && token && !pruebaAdmin && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
   const modos = crearPanel({
-    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), ocupado: pending.size > 0}),
+    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), visionLista: disponible() && canalListo && mantenido, ocupado: pending.size > 0}),
     enviar: enviarPractica, nombres: NOMBRES,
     parar() {
       direccion = null;
@@ -54,7 +54,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   });
 
   function renderButtons() {
-    modos.actualizar(Boolean(visible && unit && token && !pruebaAdmin), disponible());
+    modos.actualizar(Boolean(visible && unit && token && !pruebaAdmin), disponible(), canalListo && mantenido);
     const estadoCanal = document.getElementById('camara-canal');
     const transporte = accesoDenegado ? 'Acceso denegado para esta sesión.'
       : canalListo && mantenido ? 'Canal WSS de control continuo listo. Cada movimiento requiere confirmación del ESP8266.'
