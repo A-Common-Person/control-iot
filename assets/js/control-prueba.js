@@ -35,7 +35,6 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let mantenido = false;
   let socket = null;
   let canalListo = false;
-  let aceptaPulsos = false;
   let accesoDenegado = false;
   let reintento;
   let direccion = null;
@@ -43,7 +42,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let demoActive = false;
   const disponible = () => Boolean(visible && unit && token && !pruebaAdmin && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
   const modos = crearPanel({
-    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), visionLista: disponible(), ocupado: pending.size > 0}),
+    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), visionLista: disponible() && canalListo && mantenido, ocupado: pending.size > 0}),
     enviar: enviarPractica, nombres: NOMBRES,
     parar() {
       direccion = null;
@@ -58,8 +57,9 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     const estadoCanal = document.getElementById('camara-canal');
     const transporte = accesoDenegado ? 'Acceso denegado para esta sesión.'
       : !disponible() ? 'Esperando el enlace de la unidad asignada con el ESP8266.'
-      : aceptaPulsos && canalListo ? 'Cámara conectada al carrito por el WSS de control.'
-      : 'Cámara conectada mediante la API de control y el WSS del dispositivo.';
+      : !mantenido ? 'El ESP8266 debe admitir el mando continuo para usar Visión.'
+      : canalListo ? 'Control por gestos continuo conectado.'
+      : 'Esperando el WSS de mando continuo.';
     if (estadoCanal.textContent !== transporte) estadoCanal.textContent = transporte;
     const usable = visible && link && (!pruebaAdmin || canalListo);
     stop.disabled = !demoActive && (!usable || !allowed.has(DETENER) || pending.has('detener'));
@@ -148,7 +148,6 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       if (mensaje.tipo === 'listo') {
         canalListo = true;
         accesoDenegado = false;
-        aceptaPulsos = mensaje.pulsos === true;
         renderButtons();
         return;
       }
@@ -191,7 +190,6 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     const anterior = socket;
     socket = null;
     canalListo = false;
-    aceptaPulsos = false;
     gesto = null;
     anterior?.close();
     joysticks.forEach(({ joystick }) => joystick.reset());
@@ -231,7 +229,6 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
 
   async function enviarPractica(codigo, origen) {
     if (!disponible() || !allowed.has(codigo)) return false;
-    if (origen === 'vision') return send(codigo, origen);
     const continuo = [1,2,3,4,5,6,10,11].includes(codigo);
     if (!continuo && codigo !== DETENER && gesto) {
       if (!await enviarPractica(DETENER, origen) || !modos.esActual(origen) || !disponible()) return false;
@@ -279,38 +276,6 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     if (mantenido) joysticks.forEach(({ joystick }) => joystick.reset());
   }
 
-  // Una orden enviada tiene un solo transporte. Si se pierde el acuse,
-  // repetir por HTTP podría ejecutar dos veces el mismo gesto.
-  function pulsoPorSocket(id, codigo) {
-    const canal = socket;
-    return new Promise((resolve, reject) => {
-      function terminar(error, respuesta) {
-        clearTimeout(plazo);
-        canal.removeEventListener('message', recibir);
-        canal.removeEventListener('close', cerrar);
-        if (error) reject(error);
-        else resolve({ data: respuesta });
-      }
-      function recibir(evento) {
-        let m;
-        try { m = JSON.parse(evento.data); } catch { return; }
-        if (m.id_gesto !== id) return;
-        if (m.tipo === 'resultado_pulso') terminar(null, m);
-        else if (m.tipo === 'error' || m.tipo === 'fin') terminar(Error(m.mensaje || 'Faltó la confirmación del pulso.'));
-      }
-      const cerrar = () => terminar(Error('Se interrumpió el canal del gesto. Revisa el último movimiento en Monitoreo.'));
-      const plazo = setTimeout(() => {
-        terminar(Error('Venció la espera de confirmación del gesto. Consulta Monitoreo.'));
-        canal.close();
-      }, 20000);
-      canal.addEventListener('message', recibir);
-      canal.addEventListener('close', cerrar);
-      try {
-        if (!transmitir({ tipo: 'pulso', id_gesto: id, codigo, id_enlace: link })) cerrar();
-      } catch { cerrar(); }
-    });
-  }
-
   async function send(codigo, origen = 'manual') {
     if (codigo !== DETENER && gesto) return;
     if (!visible || !link || (demoActive && codigo !== DETENER)) return;
@@ -323,13 +288,11 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     const operation = ++lastAction;
     const key = isStop ? 'detener' : 'movimiento';
     const idMovimiento = isStop ? pending.get('movimiento')?.idMovimiento ?? null : crypto.randomUUID();
-    const porSocket = origen === 'vision' && aceptaPulsos && canalListo && [1,2,3,4,5,6,10,11].includes(codigo);
     pending.set(key, { operation, idMovimiento });
     renderButtons();
     setAction(`${NOMBRES[codigo]} · esperando confirmación del ESP8266…`);
     try {
-      const { data } = porSocket ? await pulsoPorSocket(idMovimiento, codigo)
-        : await sendControlOrder(unit, { codigo, id_enlace: link, id_movimiento: idMovimiento });
+      const { data } = await sendControlOrder(unit, { codigo, id_enlace: link, id_movimiento: idMovimiento });
       if (operation !== lastAction) return;
       if (data?.orden_confirmada && data.detencion_confirmada) {
         setAction(isStop ? 'DETENER confirmado.' : `${NOMBRES[codigo]} y DETENER confirmados.`, 'ok');
@@ -341,7 +304,6 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     } catch (error) {
       if (operation !== lastAction) return;
       if (origen === 'vision') modos.pausarVision('Revisa el resultado antes de volver a activar la cámara.');
-      if (porSocket) { setAction(error.message, 'error'); return; }
       setAction(error.kind === 'timeout'
         ? 'La API no confirmó la orden a tiempo. Revisa Monitoreo antes de repetirla.'
         : friendlyMessage(error), 'error');

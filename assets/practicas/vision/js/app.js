@@ -7,6 +7,7 @@ import {control as unidad, observar} from '../../contexto.js';
 
 const video=el('video'), canvas=el('canvas');
 let model, cancelLoop, starting=false, generation=0, lastFrame=0;
+let ultimaSenaValida=0;
 let candidato, desde=0, activo=0, enviando=false, versionOrden=0;
 
 function estado() {
@@ -57,6 +58,7 @@ function frame(result,now) {
   el('candidate').textContent=!par?'Muestra izquierda y derecha':code===null?'Seña sin identificar':
     code==='conflicto'?'Dos órdenes a la vez':code===0?'Neutral':(fingerGuide[code]?.[0] ?? signs[code])+' '+names.get(code);
   if(!unidad.visionLista){candidato=undefined;return;}
+  if(code!==null && code!=='conflicto') ultimaSenaValida=now;
   if(code!==candidato){candidato=code;desde=now;}
   if(code===0 || code===9){
     if(code===9 && activo!==9){
@@ -66,7 +68,7 @@ function frame(result,now) {
     return;
   }
   if(code===null || code==='conflicto'){
-    if(now-desde>=settings.lossMs && activo!==9) detener('Seguimiento perdido o gesto ambiguo');
+    if(now-ultimaSenaValida>=settings.lossMs && activo!==9) detener('Seguimiento perdido o gesto ambiguo');
     return;
   }
   if(now-desde<settings.stableMs || code===activo || enviando)return;
