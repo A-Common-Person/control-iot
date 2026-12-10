@@ -58,7 +58,7 @@ const ws=observar((message,ok)=>{
 async function send(code) {
   if(!remote){log('Local · '+labels.get(code));return;}
   await unidad.enviar(code);
-  const mensaje=labels.get(code)+' · parada confirmada';
+  const mensaje=labels.get(code)+' · orden confirmada';
   el('http').textContent=mensaje;log(mensaje);
 }
 async function health() {

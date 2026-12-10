@@ -95,18 +95,23 @@ export class Controller {
       return false;
     }
   }
-  async confirm(pulsoDelServidor = false) {
+  async confirm(continuo = false) {
     if (!this.armed || this.state!=='PROPUESTA' || !this.proposal || !this.ready()) return;
     const {codigo,duracion_ms}=this.proposal;
     if (codigo==='9') return this.stop();
+    if (continuo) {
+      const propuesta=this.proposal;
+      clearTimeout(this.expire);
+      this.proposal=null;
+      this.show('HABILITADO');
+      return this.sustain(propuesta);
+    }
     clearTimeout(this.expire); this.proposal=null; this.active=true; this.armed=false;
     const ticket=this.epoch; this.show('CONFIRMADO');
-    if(!pulsoDelServidor)this.pulse=setTimeout(()=>this.stop('Fin del pulso · DETENER'),duracion_ms);
+    this.pulse=setTimeout(()=>this.stop('Fin del pulso · DETENER'),duracion_ms);
     try {
       await this.send(Number(codigo));
-      if(pulsoDelServidor && ticket===this.epoch){
-        this.clear();this.show('DESARMADO','Movimiento y parada confirmados por el carrito.');
-      }
+
     }
     catch(e) { if(ticket===this.epoch) await this.stop(e.message,true,true); }
   }

@@ -11,15 +11,15 @@
 <h3>Orientación <small>grados</small></h3><div class="metrics"><span>α · Z <b id="alpha">—</b></span><span>β · X <b id="beta">—</b></span><span>γ · Y <b id="gamma">—</b></span></div>
 <h3>Aceleración lineal <small>m/s²</small></h3><div class="metrics"><span>X <b id="x">—</b></span><span>Y <b id="y">—</b></span><span>Z <b id="z">—</b></span></div><p class="small">Con gravedad (X / Y / Z) <span id="gravity">—</span></p></section>
 <section class="panel"><h2>Preparar control</h2><label for="source">Fuente de lectura</label>
-<select id="source"><option value="phone">Sensores del teléfono</option><option value="sim">Simulador de escritorio · solo local</option></select>
+<select id="source"><option value="phone">Sensores del teléfono</option><option value="sim">Laptop · controles de inclinación</option></select>
 <div class="buttons"><button id="activate" class="primary">Activar sensores</button><button id="calibrate">Calibrar neutral</button></div>
 <p id="hint" class="note" role="status">Activa los sensores o elige el simulador.</p>
-<div id="sim" hidden><h3>Simulación local</h3><p class="small">Mantén H y ajusta un eje con el ratón. Pulsa Neutral para centrarlo.</p>
+<div id="sim" hidden><h3>Inclinación desde la laptop</h3><p class="small">Centra los ejes, espera medio segundo y pulsa Calibrar neutral. Haz clic en Habilitar / detener y ajusta un eje con el ratón. Pulsa Neutral para centrarlo.</p>
 <label>Rotación α <input type="range" id="sa" min="-55" max="55" value="0"></label>
 <label>Frente / atrás β <input type="range" id="sb" min="-45" max="45" value="0"></label>
 <label>Izquierda / derecha γ <input type="range" id="sg" min="-45" max="45" value="0"></label>
 <div class="buttons"><button id="center">Neutral</button><button id="up">Sacudir arriba</button><button id="down">Sacudir abajo</button></div></div>
-<label for="mode">Destino de las órdenes</label><select id="mode"><option value="local">Local · sin envío</option><option value="aws">Carrito asignado · pulso con parada</option></select>
+<label for="mode">Destino de las órdenes</label><select id="mode"><option value="local">Local · sin envío</option><option value="aws" selected>Carrito asignado · control continuo</option></select>
 <div id="session" hidden><p id="account">Sesión de Control · unidad <span data-unidad></span></p></div>
 <h3>Control del brazo</h3><p class="small">Mantén la habilitación y conserva el ángulo del teléfono. Muévelo brevemente hacia arriba para subir el brazo o hacia abajo para bajarlo y frena el gesto.</p><p class="small" id="shakeStatus">Esperando gesto vertical</p><h3>Mecanismos y diagonales</h3><div class="buttons" id="manual"></div><p class="small">Con la habilitación presionada, mantén un mando con otro dedo.</p></section></div>
 <section class="panel events"><div class="section-head"><h2>Registro de la unidad</h2><button id="connect">Comprobar conexión</button></div>

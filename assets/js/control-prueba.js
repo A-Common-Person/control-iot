@@ -43,8 +43,8 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let demoActive = false;
   const disponible = () => Boolean(visible && unit && token && !pruebaAdmin && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
   const modos = crearPanel({
-    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), ocupado: Boolean(gesto) || pending.size > 0}),
-    enviar: send, nombres: NOMBRES,
+    contexto: () => ({unidad: unit, token, codigos: allowed, disponible: disponible(), ocupado: pending.size > 0}),
+    enviar: enviarPractica, nombres: NOMBRES,
     parar() {
       direccion = null;
       soltar();
@@ -57,8 +57,8 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     modos.actualizar(Boolean(visible && unit && token && !pruebaAdmin), disponible());
     const estadoCanal = document.getElementById('camara-canal');
     const transporte = accesoDenegado ? 'Acceso denegado para esta sesión.'
-      : aceptaPulsos ? 'Envío de desplazamientos y brazo por WebSocket autenticado. Los mandos auxiliares usan HTTP.'
-      : 'Envío de gestos por la API HTTP autenticada mientras el canal WebSocket de pulsos está indisponible.';
+      : canalListo && mantenido ? 'Canal WSS de control continuo listo. Cada movimiento requiere confirmación del ESP8266.'
+      : 'Esperando WSS de control y firmware de movimiento continuo.';
     if (estadoCanal.textContent !== transporte) estadoCanal.textContent = transporte;
     const usable = visible && link && (!pruebaAdmin || canalListo);
     stop.disabled = !demoActive && (!usable || !allowed.has(DETENER) || pending.has('detener'));
@@ -152,6 +152,9 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
         return;
       }
       if (!gesto || mensaje.id_gesto !== gesto.id) return;
+      if (mensaje.tipo === 'movimiento_aplicado') gesto.aplicado = mensaje.codigo;
+      if (mensaje.tipo === 'detencion_aplicada') gesto.parado = true;
+      for (const espera of [...(gesto.esperas || [])]) espera(mensaje);
       if (mensaje.tipo === 'movimiento_aplicado' && !gesto.soltando) {
         setAction(`${NOMBRES[mensaje.codigo]} · salida confirmada por el ESP8266.`, 'ok');
       } else if (mensaje.tipo === 'detencion_aplicada') {
@@ -172,7 +175,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     canal.addEventListener('close', (event) => {
       if (socket !== canal) return;
       accesoDenegado = event.code === 4401 || event.code === 4403;
-      if (aceptaPulsos || accesoDenegado) modos.pausarVision('Se perdió el canal. Vuelve a activar la cámara para dar una orden nueva.');
+      if (modos.alternativo) modos.limpiar();
       if (gesto) setAction('Se cerró el canal del joystick. Suelta el mando antes de volver a intentar.', 'error');
       cerrarCanal();
       if (!accesoDenegado) reintento = setTimeout(abrirCanal, 1500);
@@ -183,6 +186,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     clearTimeout(reintento);
     direccion = null;
     soltar();
+    for (const espera of [...(gesto?.esperas || [])]) espera({tipo:'error', mensaje:'Se cerró el WSS de control.'});
     const anterior = socket;
     socket = null;
     canalListo = false;
@@ -222,6 +226,46 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     direccion = { origen, codigo };
     if (!gesto) iniciarGesto();
     else if (!gesto.soltando) transmitir({ tipo: 'cambiar', id_gesto: gesto.id, codigo });
+  }
+
+  async function enviarPractica(codigo, origen) {
+    if (!disponible() || !allowed.has(codigo)) return false;
+    const continuo = [1,2,3,4,5,6,10,11].includes(codigo);
+    if (!continuo && codigo !== DETENER && gesto) {
+      if (!await enviarPractica(DETENER, origen) || !modos.esActual(origen) || !disponible()) return false;
+    }
+    if (!continuo && !(codigo === DETENER && gesto)) return send(codigo, origen);
+    if (!canalListo || !mantenido) throw Error('Se requiere WSS de control y un ESP8266 con control continuo.');
+    if (codigo === DETENER) {
+      direccion = null;
+      soltar();
+    } else {
+      if (gesto?.soltando || pending.size) return false;
+      if (direccion?.codigo === codigo && gesto?.aplicado === codigo) return true;
+      direccion = {origen, codigo};
+      if (!gesto) iniciarGesto();
+      else if (!transmitir({tipo:'cambiar', id_gesto:gesto.id, codigo})) return false;
+    }
+    const activo = gesto;
+    if (!activo) return false;
+    activo.esperas ??= new Set();
+    return new Promise((resolve,reject) => {
+      function recibir(mensaje) {
+        const parada = codigo === DETENER;
+        const confirmado = parada ? mensaje.tipo === 'fin' && activo.parado :
+          mensaje.tipo === 'movimiento_aplicado' && mensaje.codigo === codigo;
+        if (!confirmado && !['error','fin'].includes(mensaje.tipo)) return;
+        clearTimeout(plazo);
+        activo.esperas.delete(recibir);
+        if (confirmado) resolve(true);
+        else reject(Error(mensaje.mensaje || 'La orden terminó sin confirmación del ESP8266.'));
+      }
+      const plazo = setTimeout(() => {
+        recibir({tipo:'error', mensaje:'El ESP8266 no confirmó la orden a tiempo.'});
+        if (gesto === activo) { direccion = null; soltar(); }
+      }, 10000);
+      activo.esperas.add(recibir);
+    });
   }
 
   function detener() {

@@ -17,6 +17,7 @@ export function crearPanel({contexto, enviar, parar}) {
     marco = null;
     anterior?.remove();
     modo = siguiente;
+    document.querySelector('[aria-labelledby="h-demo"]').hidden = modo !== 'manual';
     parar();
     for (const boton of botones) boton.setAttribute('aria-pressed', String(boton.dataset.modo === modo));
     document.querySelector('[data-guia="manual"]').hidden = modo !== 'manual';
@@ -57,6 +58,7 @@ export function crearPanel({contexto, enviar, parar}) {
   };
   for (const boton of botones) boton.addEventListener('click', () => seleccionar(boton.dataset.modo));
   return {
+    esActual(origen) { return modo === origen; },
     get alternativo() { return modo !== 'manual'; },
     pausarVision(mensaje) { if (modo === 'vision') notificar('control-parar', mensaje); },
     limpiar() { notificar('control-parar', 'Control detenido'); },

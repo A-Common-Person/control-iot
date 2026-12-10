@@ -10,7 +10,7 @@
   <button id="inspect">Comprobar conexión</button>
 </div><div class="hazard" aria-hidden="true"></div></header>
 <nav class="view-nav" aria-label="Secciones del laboratorio"><div class="container"><a href="#control">Control</a><a href="#pruebas">Pruebas</a><a href="#guia">Gestos</a><a href="#registro">Registro</a></div></nav>
-<main class="container" id="control"><h1>Control por gestos</h1><p class="intro">Ensaya los gestos con la cámara o conecta el carrito asignado para ejecutar pulsos con parada automática.</p>
+<main class="container" id="control"><h1>Control por gestos</h1><p class="intro">Ensaya los gestos con la cámara o conecta el carrito asignado para moverlo mientras mantienes la seña. Vuelve a neutral para detenerlo.</p>
 <div class="layout"><section class="card"><div class="bar"><h2>Cámara</h2><span id="count">0 manos</span></div>
 <div class="viewport"><video id="video" muted playsinline></video><canvas id="canvas"></canvas><div id="placeholder"><span class="lens" aria-hidden="true">◎</span><b>Vista de la cámara</b><span>El video se procesa en este dispositivo.</span></div></div>
 <div class="pad"><div class="actions"><button id="open">Iniciar cámara</button><button id="close" disabled>Cerrar cámara</button><button id="calibrate" disabled>Calibrar centro</button></div>
@@ -30,9 +30,5 @@
 <div class="lower"><section class="card pad"><h2 id="guia">Guía de gestos</h2><div id="guide"></div></section><section class="card pad"><h2 id="registro">Registro de la sesión</h2><ol id="log"><li>Esperando actividad</li></ol>
 <h2>Eventos de la unidad <span data-unidad></span></h2>
 <dl><dt>Confirmación del carrito</dt><dd id="http">Solo simulación local</dd><dt>Último evento WSS</dt><dd id="event">—</dd></dl></section></div>
-<details class="card pad" id="manual-panel">
-<summary>Pruebas manuales WSS</summary>
-<fieldset id="manual-buttons" disabled><legend>Ejecutar un pulso de la unidad <span data-unidad></span></legend></fieldset>
-<p id="test-result" role="status">Pulsa Conectar al carrito para habilitar los mandos.</p>
-</details></main>
+</main>
 <footer class="container">Práctica individual de IoT · Detección de manos con Google MediaPipe</footer><script type="module" src="js/app.js"></script></body></html>

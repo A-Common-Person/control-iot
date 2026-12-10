@@ -19,7 +19,7 @@ const publication = {
     enviando++;
     try {
       await unidad.enviar(code);
-      const acuse=nameOf(code)+' · parada confirmada';
+      const acuse=nameOf(code)+' · orden confirmada';
       put('http',acuse); if(code!==STOP)put('moveHttp',acuse); log(acuse);
     } catch(e) { if(control.held)disarm(e.message,true); else note(e.message); }
     finally { enviando--; }
@@ -41,7 +41,7 @@ function disarm(reason,error=false) {
   showState();
 }
 function showState(){
-  put('holdHelp',fault || (control.held ? (control.needNeutral ? 'Mantén el teléfono en neutral' : 'Listo para inclinar') : 'Mantén presionado al inclinar'));
+  put('holdHelp',fault || (control.held ? (control.needNeutral ? 'Mantén el teléfono en neutral' : 'Listo para inclinar') : (simulation()?'Haz clic para habilitar':'Mantén presionado al inclinar')));
   put('state',fault?'ERROR':control.held?(remote?(publication.busy?'ENVIANDO':'ARMADO'):'LOCAL'):'DESARMADO');
 }
 function resetReadings(){
@@ -74,7 +74,7 @@ function candidate(){
 }
 function evaluate(now) {
   const c=candidate();
-  const ok=canRead(now) && (!remote || (!simulation() && wsReady && unidad.token));
+  const ok=canRead(now) && (!remote || (wsReady && unidad.token));
   if(control.held && (!ok || c.fault)) { disarm(c.fault ?? 'Faltan lecturas recientes o se perdió la conexión.',true); return; }
   const held=control.held;
   if (held && remote && pendingStop && control.active===STOP) {
@@ -134,7 +134,7 @@ el('connect').onclick=()=>{if(control.held)disarm('Reconexión manual');ws.start
 function arm(){
   if(control.held) return;
   const now=performance.now(), c=candidate();
-  if(pendingStop || !canRead(now) || (remote && (!unidad.token || !wsReady || simulation())) || !control.iniciar(true,c)){
+  if(pendingStop || !canRead(now) || (remote && (!unidad.token || !wsReady)) || !control.iniciar(true,c)){
     note(c.fault && base ? c.fault : 'Se requiere calibración, posición neutral y lecturas recientes. En AWS, también sesión y WSS.'); return;
   }
   fault=''; el('hold').setAttribute('aria-pressed','true');
@@ -145,16 +145,19 @@ function endHold(){if(control.held) disarm('Habilitación liberada · DETENER');
 function bindHold(button,down,up){
   let pointer=null, key=null;
   button.onpointerdown=e=>{
+    if(button===el('hold') && simulation()) return;
     if(e.button!==0 || pointer!==null) return;
     pointer=e.pointerId;button.setPointerCapture(pointer);e.preventDefault();down();
   };
   function release(e){if(e.pointerId===pointer){pointer=null;up();}}
   button.onpointerup=button.onpointercancel=button.onlostpointercapture=release;
-  button.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat){key=e.key;down();}}};
+  button.onkeydown=e=>{if(button===el('hold') && simulation())return;if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat){key=e.key;down();}}};
   button.onkeyup=e=>{if(e.key===key){key=null;up();}};
   button.onblur=()=>{if(key){key=null;up();}};
 }
 bindHold(el('hold'),arm,endHold);
+el('hold').onclick=()=>{if(simulation()){if(control.held)endHold();else arm();}};
+
 let hotkey=false;
 window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();el('stop').click();return;}
@@ -196,15 +199,15 @@ el('activate').onclick=async()=>{
 };
 function changeMode(){
   disarm('Cambio de destino');fault='';
-  remote=el('mode').value==='aws' && !simulation();
+  remote=el('mode').value==='aws';
   el('session').hidden=!remote; put('http','Sin envío');ws.start();showState();
   put('catalog','Mandos habilitados · '+[...unidad.codigos].map(nameOf).join(' / '));
 }
 el('mode').onchange=changeMode;
 el('source').onchange=()=>{
-  disarm('Cambio de fuente');sensors.stop();resetReadings();fault='';el('mode').value='local';
-  changeMode();el('sim').hidden=!simulation();el('mode').disabled=simulation();el('activate').disabled=simulation();
-  put('activate','Activar sensores');note(simulation()?'Simulación local. Espera medio segundo y calibra.':'Activa los sensores del teléfono.');
+  disarm('Cambio de fuente');sensors.stop();resetReadings();fault='';
+  changeMode();el('sim').hidden=!simulation();put('hold', simulation()?'Habilitar / detener':'Mantener habilitado');el('activate').disabled=simulation();
+  put('activate','Activar sensores');note(simulation()?'Entrada de laptop. Espera medio segundo y calibra.':'Activa los sensores del teléfono.');
 };
 el('center').onclick=()=>{for(const id of ['sa','sb','sg']) el(id).value='0';};
 el('up').onclick=()=>{simShake={start:performance.now(),sign:1};};

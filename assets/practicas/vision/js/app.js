@@ -29,7 +29,7 @@ function habilitar(valor) {
   conectado = valor;
   publishButton.textContent = valor ? 'Desconectar el carrito' : 'Conectar al carrito';
   el('start').textContent = valor ? 'Activar control por gestos' : 'Activar simulación';
-  el('manual-buttons').disabled = !valor;
+  el('http').textContent = valor ? 'Esperando una seña para enviar por WSS' : 'Solo simulación local';
 }
 const publisher = {
   get enabled(){ return conectado; },
@@ -37,8 +37,8 @@ const publisher = {
     if (!conectado) return;
     try {
       await unidad.enviar(code);
-      const mensaje = names.get(code) + ' · parada confirmada · unidad ' + unidad.unidad;
-      el('http').textContent = el('test-result').textContent = mensaje;
+      const mensaje = names.get(code) + ' · orden confirmada · unidad ' + unidad.unidad;
+      el('http').textContent = mensaje;
       log(mensaje);
     } catch (e) {
       habilitar(false);
@@ -54,16 +54,12 @@ publishButton.onclick = () => {
   stop('Cambio de destino'); habilitar(true); prepareCameraStart();
   el('help').textContent='Carrito conectado. Muestra la posición neutral antes de dar una orden.';
 };
-for (const [code, name] of names) {
-  const b=document.createElement('button'); b.type='button'; b.textContent=signs[code]+' '+name;
-  b.onclick=()=>publisher.emit(code); el('manual-buttons').append(b);
-}
-habilitar(false);
+habilitar(unidad.disponible);
 const control=controller((code,reason)=>{
   el('order').textContent=names.get(code)+' · '+code;
   log(names.get(code)+' · '+reason);
   if (code === 9 && ['Seguimiento perdido o gesto ambiguo','Cámara sin fotogramas','Ambos puños'].includes(reason)) {
-    el('help').textContent = reason + '. Coloca la mano en reposo y pulsa Activar simulación.';
+    el('help').textContent = reason + '. Coloca la mano en reposo y vuelve a activar el control.';
   }
   const evidencia=reason==='Seguimiento perdido o gesto ambiguo' && !lastHands.length?'Mano fuera del encuadre':reason;
   pruebas.record(code,evidencia);
@@ -109,7 +105,7 @@ function frame(result,now){
     center=sampleCenter(hand && {...hand,time:now});
     if(center){
       sampleCenter=null;ready();log('Centro calibrado');
-      el('help').textContent='Centro listo. Activa la simulación con la palma en reposo durante medio segundo.';
+      el('help').textContent='Centro listo. Activa el control con la palma en reposo durante medio segundo.';
       prepareCameraStart();
     }
   }
@@ -165,7 +161,7 @@ el('open').onclick=async()=>{
   }catch(e){if(ticket===generation)fail(e);}
   finally{starting=false;el('open').disabled=Boolean(cancelLoop);}
 };
-function instructions(){el('help').textContent=easyPair()?'Activa la simulación con izquierda 🖐️ y derecha ✊. Mantén medio segundo y haz la seña.':['tools','fingers'].includes(mode.value)?'Activa la simulación y muestra un puño ✊ durante medio segundo para empezar.':'Muestra la palma vertical y abierta, con los dedos hacia arriba, y pulsa Calibrar centro.';}
+function instructions(){el('help').textContent=easyPair()?'Activa el control con izquierda 🖐️ y derecha ✊. Mantén medio segundo y haz la seña.':['tools','fingers'].includes(mode.value)?'Activa el control y muestra un puño ✊ durante medio segundo para empezar.':'Muestra la palma vertical y abierta, con los dedos hacia arriba, y pulsa Calibrar centro.';}
 el('close').onclick=()=>close('Cámara cerrada');
 el('calibrate').onclick=()=>{
   stop('Calibración');
