@@ -1,155 +1,88 @@
-import {names,signs,fingerGuide,settings} from './config.js';
-import {geometry,interpret,drivePalm,captureCenter,frontDriveAxes} from './gesture-engine.js';
-import {controller} from './command-controller.js';
-import {openCamera,closeCamera} from './camera.js';
-import {createTracker,track} from './hand-tracker.js';
-import {el,draw,guide,log} from './ui.js';
+import {names, signs, fingerGuide, settings} from './config.js';
+import {geometry, interpret} from './gesture-engine.js';
+import {openCamera, closeCamera} from './camera.js';
+import {createTracker, track} from './hand-tracker.js';
+import {el, draw, guide, log} from './ui.js';
 import {control as unidad, observar} from '../../contexto.js';
-const video=el('video'),canvas=el('canvas'), mode=el('mode');
-const easyPair=()=>mode.value==='auto' && !el('tilt').checked;
-const leftRole=()=>easyPair()?'pairedFingers':'pairedDrive';
-const frontDrive=()=>mode.value==='drive' && el('altura').checked;
-let model,cancelLoop,center,lastHands=[],owner,lastFrame=0,starting=false,generation=0;
-let sampleCenter=null;
-let neutralSince = null;
-let awaitingCameraStart = false;
-function prepareCameraStart() {
-  awaitingCameraStart = publisher.enabled && Boolean(cancelLoop) && !control.iniciado;
-  if (awaitingCameraStart) {
-    neutralSince = null;
-    el('help').textContent = el('start').disabled ? 'Calibra el centro para publicar con la cámara.' :
-      'Mantén la posición neutral medio segundo. Al ver «Listo para la seña», haz el gesto.';
-    status();
-  }
+
+const video=el('video'), canvas=el('canvas');
+let model, cancelLoop, starting=false, generation=0, lastFrame=0;
+let candidato, desde=0, activo=0, enviando=false, versionOrden=0;
+
+function estado() {
+  el('state').textContent=!cancelLoop ? 'Cámara apagada' : !unidad.visionLista ?
+    'Esperando al carrito' : 'Control por gestos activo';
+  if(cancelLoop) el('help').textContent=unidad.visionLista ?
+    'Mantén las dos manos visibles y la seña estable medio segundo.' :
+    'Esperando el enlace del ESP8266 de tu unidad.';
 }
-const publishButton = el('publish');
-let conectado = false;
-let envioActual = 0;
-let requiereRearmar = false;
-function sincronizarDestino() {
-  const listo = unidad.visionLista && !requiereRearmar;
-  if (listo !== conectado) {
-    if (control.iniciado) stop('Cambio de conexión del carrito');
-    habilitar(listo);
-    if (listo) prepareCameraStart();
-  }
-  if (!listo) {
-    el('http').textContent = requiereRearmar ? 'Control interrumpido. Pulsa Reconectar carrito.' :
-      'Esperando el enlace autenticado del ESP8266 de esta unidad.';
-    publishButton.textContent = 'Reconectar carrito';
-  }
-  ready();
-}
-function habilitar(valor) {
-  conectado = valor;
-  publishButton.textContent = valor ? 'Desconectar el carrito' : 'Conectar al carrito';
-  el('start').textContent = 'Activar control por gestos';
-  el('http').textContent = valor ? 'Esperando una seña para enviar por WSS' : 'Envío al carrito desactivado';
-}
-const publisher = {
-  get enabled(){ return conectado; },
-  async emit(code) {
-    if (!conectado) return;
-    const envio = ++envioActual;
-    try {
-      el('http').textContent = names.get(code) + ' · esperando confirmación del ESP8266';
-      await unidad.enviar(code);
-      if (envio !== envioActual) return;
-      const mensaje = names.get(code) + ' · orden confirmada · unidad ' + unidad.unidad;
-      el('http').textContent = mensaje;
-      log(mensaje);
-    } catch (e) {
-      if (envio !== envioActual) return;
-      requiereRearmar = true;
-      habilitar(false);
-      stop(e.message);
-      sincronizarDestino();
-      el('http').textContent = e.message;
-      log(e.message);
+async function enviar(code, motivo) {
+  const version=++versionOrden;
+  enviando=true;
+  const nombre=names.get(code);
+  el('order').textContent=nombre+' · '+code;
+  el('http').textContent=nombre+' · esperando confirmación del ESP8266';
+  log(nombre+' · '+motivo);
+  try {
+    await unidad.enviar(code);
+    if(version===versionOrden) el('http').textContent=nombre+' · orden confirmada · unidad '+unidad.unidad;
+  } catch(error) {
+    if(version===versionOrden){
+      close(error.message, false);
+      el('http').textContent=error.message;
+      log(error.message);
     }
-  }
-};
-publishButton.onclick = () => {
-  if (conectado) {
-    stop('Envío desactivado'); requiereRearmar = true; habilitar(false);
-  } else {
-    requiereRearmar = false;
-  }
-  sincronizarDestino();
-};
-const control=controller((code,reason)=>{
-  el('order').textContent=names.get(code)+' · '+code;
-  log(names.get(code)+' · '+reason);
-  if (code === 9 && ['Seguimiento perdido o gesto ambiguo','Cámara sin fotogramas','Ambos puños'].includes(reason)) {
-    el('help').textContent = reason + '. Coloca la mano en reposo y vuelve a activar el control.';
-  }
-  publisher.emit(code);
-});
-function status(){
-  el('state').textContent = control.iniciado
-    ? (control.neutralConfirmado ? 'Listo para la seña' : 'Esperando posición de reposo')
-    : awaitingCameraStart ? 'Esperando posición neutral' : 'Desarmado';
+  } finally { if(version===versionOrden) enviando=false; }
 }
-function stop(reason){awaitingCameraStart=false;neutralSince=null;sampleCenter=null;control.detener(reason);owner=null;status();}
-function ready(){
-  el('tilt-option').hidden=mode.value!=='auto';
-  el('altura-option').hidden=mode.value!=='drive';
-  const needsCenter=mode.value==='drive' || (mode.value==='auto' && !easyPair());
-  el('calibrate').disabled=!cancelLoop || !needsCenter;
-  el('start').disabled=(!conectado) || !cancelLoop || (needsCenter && !center);
+function detener(motivo, forzar=false) {
+  const solicitar=activo!==0 || forzar;
+  activo=0;
+  if(solicitar && unidad.visionLista) enviar(9,motivo);
 }
-function frame(result,now){
+function frame(result,now) {
   lastFrame=performance.now();
-  if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){
+  if(canvas.width!==video.videoWidth || canvas.height!==video.videoHeight){
     canvas.width=video.videoWidth;canvas.height=video.videoHeight;
     video.parentElement.style.aspectRatio=canvas.width+'/'+canvas.height;
   }
-  lastHands=result.landmarks.map((points,i)=>{
-    let side=result.handedness[i]?.[0]?.categoryName;
-    if(!el('swap').checked) side=side==='Left'?'Right':'Left';
-    const metric=result.worldLandmarks?.[i]??points.map(p=>({...p,y:p.y*canvas.height/canvas.width}));
-    const g=geometry(metric);
-    return {points,side,g:frontDrive()?frontDriveAxes(g,points[0].y):g};
-  });
-  draw(canvas,lastHands);el('count').textContent=lastHands.length+(lastHands.length===1?' mano':' manos');
-  if(sampleCenter){
-    const hand=mode.value==='auto'?lastHands.find(h=>h.side==='Left'):lastHands.length===1?lastHands[0]:null;
-    center=sampleCenter(hand && {...hand,time:now});
-    if(center){
-      sampleCenter=null;ready();log('Centro calibrado');
-      el('help').textContent='Centro listo. Activa el control con la palma en reposo durante medio segundo.';
-      prepareCameraStart();
-    }
+  // Coincide con la antigua opción «Invertir etiquetas» marcada.
+  const hands=result.landmarks.map((points,i)=>({
+    points, side:result.handedness[i]?.[0]?.categoryName,
+    g:geometry(result.worldLandmarks?.[i] ?? points.map(p=>({...p,y:p.y*canvas.height/canvas.width})))
+  }));
+  draw(canvas,hands);
+  const par=hands.length===2 && hands.some(h=>h.side==='Left') && hands.some(h=>h.side==='Right');
+  const code=par ? interpret(hands,'auto',null,activo,true,'pairedFingers') : null;
+  el('count').textContent=hands.length===1?'1 mano':hands.length+' manos';
+  el('candidate').textContent=!par?'Muestra izquierda y derecha':code===null?'Seña sin identificar':
+    code==='conflicto'?'Dos órdenes a la vez':code===0?'Neutral':(fingerGuide[code]?.[0] ?? signs[code])+' '+names.get(code);
+  if(!unidad.visionLista){candidato=undefined;return;}
+  if(code!==candidato){candidato=code;desde=now;}
+  if(code===0 || code===9){
+    if(code===9 && activo!==9){
+      detener('Ambos puños',true);activo=9;
+    } else if(code===0 && activo!==9) detener('Posición neutral');
+    else if(code===0) activo=0;
+    return;
   }
-  let code=interpret(lastHands,mode.value,center,control.activo,true,leftRole());
-  if(owner && !lastHands.some(h=>h.side===owner) && code!==9) code=null;
-  neutralSince = code === 0 ? (neutralSince ?? performance.now()) : null;
-  if (awaitingCameraStart && !el('start').disabled && neutralSince !== null &&
-      performance.now() - neutralSince >= settings.stableMs) {
-    awaitingCameraStart = false;
-    control.iniciar({neutralConfirmado:true});
-    log('Cámara lista para publicar gestos');
-    el('help').textContent = 'Haz la seña y mantenla medio segundo para publicarla.';
+  if(code===null || code==='conflicto'){
+    if(now-desde>=settings.lossMs && activo!==9) detener('Seguimiento perdido o gesto ambiguo');
+    return;
   }
-  const icon=mode.value==='fingers'||(easyPair() && code!==9 && fingerGuide[code])?fingerGuide[code]?.[0]:signs[code];
-  let hint=lastHands.length?'Gesto sin identificar':'Muestra tu mano';
-  if(mode.value==='drive' && lastHands.length===1){
-    if(!center)hint=sampleCenter?'Calibrando · mantén la palma abierta y quieta':'Pulsa Calibrar centro';
-    else if(!drivePalm(lastHands[0].g))hint='Abre la palma para inclinarla';
-  }
-  el('candidate').textContent=code==='conflicto'?'⚠️ Conflicto entre manos':code===0?'Neutral':code===null?hint:(icon+' '+names.get(code));
-  control.actualizar(code,now);
-  if(control.activo && code===control.activo) owner=mode.value==='auto'?([1,2,3,4,10,11].includes(control.activo)?'Left':'Right'):lastHands[0]?.side;
-  if(!control.activo) owner=null;
-  status();
+  if(now-desde<settings.stableMs || code===activo || enviando)return;
+  activo=code;
+  enviar(code,'Seña estable con dos manos');
 }
-function close(reason){
+function close(reason, pedirParada=true){
+  generation++;
+  if(pedirParada && activo!==9) detener(reason);
+  activo=0;candidato=undefined;
+  cancelLoop?.();cancelLoop=null;model?.close();model=null;closeCamera(video);
   document.body.classList.remove('camera-on');
-  generation++;stop(reason);cancelLoop?.();cancelLoop=null;model?.close();model=null;closeCamera(video);
-  lastHands=[];center=null;el('placeholder').hidden=false;draw(canvas,[]);
+  el('placeholder').hidden=false;draw(canvas,[]);
   el('count').textContent='0 manos';el('candidate').textContent='—';
-  el('close').disabled=true;el('open').disabled=starting;el('calibrate').disabled=true;ready();
-  el('help').textContent=reason;
+  el('close').disabled=true;el('open').disabled=starting;
+  estado();el('help').textContent=reason;
 }
 function fail(error){close(error.message);log(error.message);}
 el('open').onclick=async()=>{
@@ -165,37 +98,23 @@ el('open').onclick=async()=>{
     if(ticket!==generation){detector.close();return;}
     model=detector;
     stream.getVideoTracks()[0].onended=()=>close('Cámara desconectada');
-    el('placeholder').hidden=true;el('calibrate').disabled=false;lastFrame=performance.now();
-    cancelLoop=track(video,model,frame,fail);ready();instructions();prepareCameraStart();
+    el('placeholder').hidden=true;lastFrame=performance.now();
+    cancelLoop=track(video,model,frame,fail);estado();
   }catch(e){if(ticket===generation)fail(e);}
   finally{starting=false;el('open').disabled=Boolean(cancelLoop);}
 };
-function instructions(){el('help').textContent=easyPair()?'Activa el control con izquierda 🖐️ y derecha ✊. Mantén medio segundo y haz la seña.':['tools','fingers'].includes(mode.value)?'Activa el control y muestra un puño ✊ durante medio segundo para empezar.':'Muestra la palma vertical y abierta, con los dedos hacia arriba, y pulsa Calibrar centro.';}
+
 el('close').onclick=()=>close('Cámara cerrada');
-el('calibrate').onclick=()=>{
-  stop('Calibración');
-  center=null;sampleCenter=captureCenter();ready();
-  el('help').textContent=mode.value==='auto'?'Mantén la palma izquierda abierta y quieta medio segundo.':'Muestra una sola palma abierta y mantenla quieta medio segundo.';
-};
-function change(){stop('Cambio de configuración');center=null;guide(mode.value,easyPair(),frontDrive());ready();if(cancelLoop)instructions();}
-mode.onchange=el('swap').onchange=el('tilt').onchange=el('altura').onchange=()=>{change();prepareCameraStart();};
-el('start').onclick=()=>{
-  awaitingCameraStart=false;
-  const now = performance.now();
-  const neutralConfirmado = neutralSince !== null && now - neutralSince >= settings.stableMs && now - lastFrame < settings.lossMs;
-  control.iniciar({neutralConfirmado});
-  owner=null;status();log(el('state').textContent);
-};
-el('stop').onclick=()=>{if(conectado && !control.iniciado)publisher.emit(9);stop('Botón DETENER');el('help').textContent='Desarmado. Vuelve a activar el control para reanudar.';};
+el('stop').onclick=()=>{detener('Botón DETENER',true);close('Control detenido. Pulsa Iniciar cámara para reanudar.',false);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)close('Página oculta');});
-observar(sincronizarDestino, evento => {
+observar(estado,evento => {
   const linea=[evento.evento,evento.comando,evento.codigo,evento.timestamp].filter(v=>v!=null).join(' · ');
   el('event').textContent=linea;log('WSS · '+linea);
   if(evento.evento==='movimiento' && evento.codigo!==9)el('ws-motion').textContent=linea;
 });
-function interrumpir(mensaje) { requiereRearmar=true; habilitar(false); close(mensaje); sincronizarDestino(); }
-window.addEventListener('control-parar',e=>interrumpir(e.detail));
-window.addEventListener('pagehide',()=>interrumpir('Salida del control'));
+
+window.addEventListener('control-parar',e=>close(e.detail));
+window.addEventListener('pagehide',()=>close('Salida del control'));
 window.addEventListener('keydown',e=>{if(e.key==='Escape' && !e.repeat)el('stop').click();});
-setInterval(()=>{if(control.iniciado && performance.now()-lastFrame>800)stop('Cámara sin fotogramas');},100);
-guide(mode.value,easyPair());ready();
+setInterval(()=>{if(cancelLoop && performance.now()-lastFrame>800){candidato=undefined;if(activo!==9)detener('Cámara sin fotogramas');}},100);
+guide('auto',true);estado();
