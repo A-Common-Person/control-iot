@@ -79,7 +79,7 @@ export class Controller {
       this.transition(STOP);
       return;
     }
-    if (touch && candidate.code !== STOP) { this.detener(); return; }
+    if (touch && candidate.code !== STOP && candidate.code !== touch) { this.detener(); return; }
     const code = touch || candidate.code;
     if (code === STOP) { this.pending = null; this.transition(STOP); return; }
     if (this.active !== STOP && this.active !== code) this.transition(STOP);
