@@ -43,7 +43,8 @@ function disarm(reason,error=false) {
   showState();
 }
 function showState(){
-  put('holdHelp',fault || (control.held ? (control.needNeutral ? 'Mantén el teléfono en neutral' : 'Listo para inclinar') : (simulation()?'Haz clic para habilitar':'Mantén presionado al inclinar')));
+  put('hold',control.held?'Desactivar control':'Habilitar control');
+  put('holdHelp',fault || (control.held ? (control.needNeutral ? 'Mantén el teléfono en neutral' : 'Listo para inclinar') : 'Toca Habilitar control en neutral'));
   put('state',fault?'ERROR':control.held?(remote?(publication.busy?'ENVIANDO':'ARMADO'):'LOCAL'):'DESARMADO');
 }
 function resetReadings(){
@@ -116,7 +117,7 @@ function tick(){
   if(sensors.enabled && now-sensorStarted>3500 && !live && !base && !fault) put('hint','El navegador concedió acceso pero aún no entrega orientación válida.');
   put('gesture',!live || !base?'Pendiente de calibración':c.fault || (control.pulseEnd!==null?nameOf(control.active):touch?nameOf(touch):c.code===STOP?'Neutral':nameOf(c.code)));
   if(control.held && !fault) {
-    const guidance=c.crossing?'Cambio de dirección · mantén la nueva inclinación en un solo eje.':control.needNeutral?'Vuelve al centro y mantén neutral 250 ms.':'Listo para mover · mantén la habilitación y luego inclina el teléfono.';
+    const guidance=c.crossing?'Cambio de dirección · mantén la nueva inclinación en un solo eje.':control.needNeutral?'Vuelve al centro y mantén neutral 250 ms.':'Listo para mover · inclina el teléfono.';
     put('hint',guidance);
     if(c.crossing) put('gesture','Cambio de dirección · en pausa');
   }
@@ -148,18 +149,16 @@ function bindHold(button,down,up){
   let pointer=null, key=null;
   button.oncontextmenu=e=>e.preventDefault();
   button.onpointerdown=e=>{
-    if(button===el('hold') && simulation()) return;
     if(e.button!==0 || pointer!==null) return;
     pointer=e.pointerId;button.setPointerCapture(pointer);e.preventDefault();down();
   };
   function release(e){if(e.pointerId===pointer){pointer=null;up();}}
   button.onpointerup=button.onpointercancel=button.onlostpointercapture=release;
-  button.onkeydown=e=>{if(button===el('hold') && simulation())return;if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat){key=e.key;down();}}};
+  button.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat){key=e.key;down();}}};
   button.onkeyup=e=>{if(e.key===key){key=null;up();}};
   button.onblur=()=>{if(key){key=null;up();}};
 }
-bindHold(el('hold'),arm,endHold);
-el('hold').onclick=()=>{if(simulation()){if(control.held)endHold();else arm();}};
+el('hold').onclick=()=>{if(control.held)endHold();else arm();};
 
 let hotkey=false;
 window.addEventListener('keydown',e=>{
@@ -172,7 +171,7 @@ window.addEventListener('keyup',e=>{if(hotkey && e.key.toLowerCase()==='h'){hotk
 for(const code of manualCodes) {
   const b=document.createElement('button'); b.textContent=nameOf(code);b.dataset.code=code;
   bindHold(b,()=>{
-    if(!control.held){note('Primero mantén la habilitación en neutral.');return;}
+    if(!control.held){note('Primero toca Habilitar control en neutral.');return;}
     if(touch!==null && touch!==code){disarm('Dos mandos simultáneos',true);return;}
     touch=code;
   },()=>{if(touch===code){touch=null;control.pending=null;control.transition(STOP);}});
@@ -189,7 +188,7 @@ el('calibrate').onclick=()=>{
   try{
     if(!simulation() && !portrait())throw Error('Coloca la pantalla en vertical.');
     base=calibrate(history,performance.now());
-    note('Neutral guardado. Mantén habilitado para comenzar.');
+    note('Neutral guardado. Toca Habilitar control para comenzar.');
   }catch(e){note(e.message);}
 };
 el('activate').onclick=async()=>{
@@ -209,7 +208,7 @@ function changeMode(){
 el('mode').onchange=changeMode;
 el('source').onchange=()=>{
   disarm('Cambio de fuente');sensors.stop();resetReadings();fault='';
-  changeMode();el('sim').hidden=!simulation();put('hold', simulation()?'Habilitar / detener':'Mantener habilitado');el('activate').disabled=simulation();
+  changeMode();el('sim').hidden=!simulation();el('activate').disabled=simulation();
   put('activate','Activar sensores');note(simulation()?'Entrada de laptop. Espera medio segundo y calibra.':'Activa los sensores del teléfono.');
 };
 el('center').onclick=()=>{for(const id of ['sa','sb','sg']) el(id).value='0';};

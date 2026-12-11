@@ -21,7 +21,13 @@ export function orientation(pose, base, previous = STOP, config = rules) {
     const code = angle < 0 ? negative : positive;
     if (Math.abs(angle) >= threshold - (previous === code ? config.hysteresis : 0)) candidates.push(code);
   }
-  if (candidates.length > 1) return {code: STOP, crossing:true};
+  if (candidates.length > 1) {
+    // Una inclinación lateral deliberada puede arrastrar un poco los otros ejes.
+    const lateral = Math.abs(d.gamma) / config.tilt;
+    const secundario = Math.max(Math.abs(d.beta) / config.tilt, Math.abs(d.alpha) / config.yaw);
+    if (lateral >= 1.5 && lateral >= 1.6 * secundario) return {code:d.gamma < 0 ? 10 : 11};
+    return {code: STOP, crossing:true};
+  }
   return {code: candidates[0] ?? STOP};
 }
 
