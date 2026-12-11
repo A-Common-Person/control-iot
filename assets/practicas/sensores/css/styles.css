@@ -12,3 +12,10 @@ button,select,input:not([type=range]){background:var(--raised);border-color:#626
 .scope{background-color:#191d21;color:#e5e7ea}.dial,.dial:before{border-color:#78828a}.tick{background:#191d21}.phone{background:#3b3524;border-color:var(--yellow);color:#ffda68}.phone i{background:var(--yellow)}.events details{border-color:var(--line)}input[type=range]{accent-color:var(--yellow)}
 .dock{border-top:1px solid var(--line)}
 .dock .hold{min-height:72px;touch-action:none}footer{padding-bottom:11rem}
+
+/* Dentro del iframe la barra fija seguía el alto variable del registro. */
+.dock { position:static; margin:.8rem 0; padding:.65rem; border-radius:8px; }
+.dock-inner { width:100%; display:grid; grid-template-columns:3fr 2fr; gap:.45rem; }
+.dock-inner > div { grid-column:1/-1; grid-row:2; min-height:3rem; margin:0; }
+.dock-inner button { grid-row:1; min-height:72px; -webkit-touch-callout:none; }
+footer { padding-bottom:1rem; }

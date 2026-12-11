@@ -83,3 +83,9 @@ footer { padding:22px 0; }.pruebas { margin-top:16px; }
 #manual-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; border: 0; padding: 0; margin: .75rem 0; }
 #manual-buttons legend { margin-bottom: .5rem; }
 #test-result { overflow-wrap: anywhere; }
+
+/* El ancho disponible es el del panel de Visión junto al gemelo. */
+main.container { width:98%; max-width:1160px; padding-inline:.25rem; }
+@media (min-width:781px) {
+  .layout { grid-template-columns:minmax(0,2.4fr) minmax(200px,1fr); gap:10px; }
+}

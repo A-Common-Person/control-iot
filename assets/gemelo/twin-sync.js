@@ -1,10 +1,11 @@
 export function crearGemelo(panel, nombres, parar) {
   const salida=panel.querySelector('output'), destino=panel.querySelector('[data-destino]');
   const latencia=panel.querySelector('[data-latencia]');
+  let suspendido=false;
   let visor, carga, unidad=null, real=false, minimo=0, ultimo=-Infinity, vistos=new Set();
   const pararVista=()=>visor?.orden(9,false);
   function reiniciar(){
-    real=false;minimo=Date.now();ultimo=-Infinity;vistos.clear();visor?.reset();
+    real=false;suspendido=false;minimo=Date.now();ultimo=-Infinity;vistos.clear();visor?.reset();
     destino.value='demo';latencia.textContent='';salida.textContent='DEMO · Control virtual';
   }
   return {
@@ -22,7 +23,13 @@ export function crearGemelo(panel, nombres, parar) {
           salida.textContent=real?'REAL · Esperando movimiento reportado':'DEMO · Control virtual';
         }).catch(()=>salida.textContent='El visor 3D requiere WebGL 2 disponible.');
       }
-      if(real && !puedeReal){parar();reiniciar();}
+      if(real && !puedeReal && !suspendido){
+        suspendido=true;pararVista();parar();
+        salida.textContent='REAL · Enlace interrumpido, esperando reconexión';
+      }else if(real && puedeReal && suspendido){
+        suspendido=false;minimo=Date.now();latencia.textContent='';
+        salida.textContent='REAL · Reconectado, esperando un movimiento nuevo';
+      }
     },
     mostrar(on){visor?.visible(on);},
     cambiar(on){reiniciar();real=on;destino.value=on?'real':'demo';
@@ -41,7 +48,7 @@ export function crearGemelo(panel, nombres, parar) {
       return true;
     },
     evento(e){
-      if(!real || e?.evento!=='movimiento' || Number(e.id_vehiculo)!==Number(unidad) || !Number.isInteger(e.codigo) || !nombres[e.codigo])return;
+      if(!real || suspendido || e?.evento!=='movimiento' || Number(e.id_vehiculo)!==Number(unidad) || !Number.isInteger(e.codigo) || !nombres[e.codigo])return;
       const t=Date.parse(e.timestamp), key=e.id_evento??(e.timestamp+'/'+e.codigo);
       if(!Number.isFinite(t) || t<minimo-1000 || t<ultimo || Date.now()-t>10000 || t>Date.now()+10000 || vistos.has(key))return;
       if(t!==ultimo)vistos.clear();vistos.add(key);ultimo=t;

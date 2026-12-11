@@ -31,10 +31,10 @@ export class Controller {
     this.emit(code);
   }
   detener() {
-    const wasHeld = this.held;
+    const requiereParada = this.held && this.active !== STOP;
     this.held = false;
     this.reset();
-    if (wasHeld) this.emit(STOP);
+    if (requiereParada) this.emit(STOP);
   }
   actualizar({now, candidate, vertical, motionTime, touch, ready}) {
     if (!this.held) return;

@@ -13,6 +13,8 @@
 <section class="panel"><h2>Preparar control</h2><label for="source">Fuente de lectura</label>
 <select id="source"><option value="phone">Sensores del teléfono</option><option value="sim">Laptop · controles de inclinación</option></select>
 <div class="buttons"><button id="activate" class="primary">Activar sensores</button><button id="calibrate">Calibrar neutral</button></div>
+<div class="dock"><div class="wrap dock-inner"><div><small>Estado del control</small><small id="holdHelp">Mantén presionado al inclinar</small><strong id="state" role="status">DESARMADO</strong></div>
+<button class="hold" id="hold">Mantener habilitado</button><button class="stop" id="stop">■ DETENER</button></div></div>
 <p id="hint" class="note" role="status">Activa los sensores o elige el simulador.</p>
 <div id="sim" hidden><h3>Inclinación desde la laptop</h3><p class="small">Centra los ejes, espera medio segundo y pulsa Calibrar neutral. Haz clic en Habilitar / detener y ajusta un eje con el ratón. Pulsa Neutral para centrarlo.</p>
 <label>Rotación α <input type="range" id="sa" min="-55" max="55" value="0"></label>
@@ -28,6 +30,4 @@
 <details><summary>Consola con hora</summary><ol id="log"></ol></details>
 <details><summary>Gestos y códigos del carrito</summary><p>Adelante y atrás usan 1 y 2. Inclinar el teléfono hacia un lado activa una sola oruga: diagonal izquierda (10) o derecha (11). El brazo usa 5 para subir y 6 para bajar. El acelerómetro detecta la sacudida vertical y su frenado. Rotar el teléfono sobre el eje vertical gira la cabina a la izquierda (4) o a la derecha (3). Volver a neutral solicita DETENER (9).</p><p id="catalog">El catálogo de la unidad se consulta al iniciar sesión.</p></details></section>
 <footer>Práctica 5.2 · A-Common-Person · Bootstrap 5</footer></main>
-<div class="dock"><div class="wrap dock-inner"><div><small>Estado del control</small><small id="holdHelp">Mantén presionado al inclinar</small><strong id="state" role="status">DESARMADO</strong></div>
-<button class="hold" id="hold">Mantener habilitado</button><button class="stop" id="stop">■ DETENER</button></div></div>
 <script type="module" src="./js/app.js"></script></body></html>

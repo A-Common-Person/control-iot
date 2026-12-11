@@ -47,7 +47,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let direccion = null;
   let gesto = null;
   let demoActive = false;
-  const disponible = () => Boolean(visible && unit && token && !soloVirtual && (!pruebaAdmin || canalListo) && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
+  const disponible = () => Boolean(visible && unit && puedeReal() && !demoActive);
   const panelGemelo = document.getElementById('gemelo');
   const codigosVirtuales = new Set(Object.keys(NOMBRES).map(Number));
   let monitorListo = false;
@@ -108,8 +108,9 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       : canalListo ? 'Control por gestos continuo conectado.'
       : 'Esperando el WSS de mando continuo.';
     if (estadoCanal.textContent !== transporte) estadoCanal.textContent = transporte;
-    const usable = visible && link && (!pruebaAdmin || canalListo);
-    stop.disabled = !virtual() && !demoActive && (!usable || !allowed.has(DETENER) || pending.has('detener'));
+    const usable = visible && puedeReal();
+    const puedeParar = visible && link && !accesoDenegado && (!pruebaAdmin || canalListo) && allowed.has(DETENER);
+    stop.disabled = !virtual() && !demoActive && (!puedeParar || pending.has('detener'));
     for (const button of aux) {
       button.disabled = modos.alternativo || !virtual() && (!usable || !allowed.has(BOTONES[button.dataset.action]) || pending.size !== 0 || !!gesto || demoActive);
     }
@@ -124,7 +125,9 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       const { data } = await getTestControl(unit);
       if (current !== selection) return;
       const nuevoEnlace = data?.dispositivo_en_linea ? data.id_enlace : null;
-      if (link && link !== nuevoEnlace && !virtual()) { modos.limpiar(); gemelo.cambiar(false); }
+      if (link && link !== nuevoEnlace && !virtual()) {
+        direccion=null;soltar();modos.limpiar();gemelo.parar();
+      }
       link = nuevoEnlace;
       if (link && !virtual()) {
         const estado = estadoAux();
@@ -282,7 +285,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       if (codigo) setAction(`${NOMBRES[codigo]} no está habilitado para esta unidad.`);
       return;
     }
-    if (!visible || !link || !canalListo || pending.size !== 0) return;
+    if (!visible || !puedeReal() || pending.size !== 0) return;
     direccion = { origen, codigo };
     if (!gesto) iniciarGesto();
     else if (!gesto.soltando) transmitir({ tipo: 'cambiar', id_gesto: gesto.id, codigo });
@@ -355,7 +358,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
 
   async function send(codigo, origen = 'manual') {
     if (virtual()) return ordenVirtual(codigo);
-    if (codigo !== DETENER && gesto) return;
+    if (codigo !== DETENER && (gesto || !puedeReal())) return;
     if (!visible || !link || (demoActive && codigo !== DETENER)) return;
     const isStop = codigo === DETENER;
     if (!allowed.has(codigo)) {

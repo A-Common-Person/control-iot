@@ -12,16 +12,18 @@ let wsReady=false,remote=false,pendingStop=false,fault='';
 let lastGesture=null,sensorStarted=0,healthVersion=0;
 const simulation=()=>el('source').value==='sim';
 const note=message=>{put('hint',message); log(message);};
-let enviando=0;
+let enviando=0, ultimaOrden=0;
 const publication = {
   get busy(){return enviando>0;},
   async send(code){
+    const orden=++ultimaOrden;
     enviando++;
     try {
       await unidad.enviar(code);
+      if(orden!==ultimaOrden)return;
       const acuse=nameOf(code)+(unidad.virtual?' · modelo virtual':' · orden confirmada');
       put('http',acuse); if(code!==STOP)put('moveHttp',acuse); log(acuse);
-    } catch(e) { if(control.held)disarm(e.message,true); else note(e.message); }
+    } catch(e) { if(orden!==ultimaOrden)return; if(control.held)disarm(e.message,true); else note(e.message); }
     finally { enviando--; }
   }
 };
@@ -144,6 +146,7 @@ function arm(){
 function endHold(){if(control.held) disarm('Habilitación liberada · DETENER');}
 function bindHold(button,down,up){
   let pointer=null, key=null;
+  button.oncontextmenu=e=>e.preventDefault();
   button.onpointerdown=e=>{
     if(button===el('hold') && simulation()) return;
     if(e.button!==0 || pointer!==null) return;
@@ -176,8 +179,8 @@ for(const code of manualCodes) {
   el('manual').append(b);
 }
 el('stop').onclick=()=>{
-  const active=control.held; disarm('DETENER manual'); fault='';
-  if(!active && !pendingStop && remote && unidad.token) {pendingStop=true;put('command',nameOf(STOP));publication.send(STOP).finally(()=>pendingStop=false);}
+  disarm('DETENER manual'); fault='';
+  if(!pendingStop && remote && unidad.token) {pendingStop=true;put('command',nameOf(STOP));publication.send(STOP).finally(()=>pendingStop=false);}
   if(!active && !remote) put('command',nameOf(STOP));
   note('Control desarmado · DETENER manual');showState();
 };
