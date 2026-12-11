@@ -76,7 +76,7 @@ export class TwinMotion {
         break;
       }
       case 5: case 6: {
-        const sign = this.activeCommand === 5 ? 1 : -1;
+        const sign = this.activeCommand === 5 ? -1 : 1;
         this.digPhase = (this.digPhase + sign * 2.15 * this.speedMultiplier * dt) % (2*Math.PI);
         this.model.updateArmKinematics(this.digPhase);
         break;

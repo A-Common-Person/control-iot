@@ -14,7 +14,7 @@ function estado() {
   el('state').textContent=!cancelLoop ? 'Cámara apagada' : !unidad.visionLista ?
     'Esperando al carrito' : 'Control por gestos activo';
   if(cancelLoop) el('help').textContent=unidad.visionLista ?
-    'Mantén las dos manos visibles y la seña estable medio segundo.' :
+    'Mantén las dos manos separadas y visibles. Para conducir, cierra el puño derecho. Para mover la pala, abre la palma izquierda.' :
     'Esperando el enlace del ESP8266 de tu unidad.';
 }
 async function enviar(code, motivo) {
@@ -29,7 +29,7 @@ async function enviar(code, motivo) {
     if(version===versionOrden) el('http').textContent=nombre+(unidad.virtual?' · modelo virtual · unidad ':' · orden confirmada · unidad ')+unidad.unidad;
   } catch(error) {
     if(version===versionOrden){
-      close(error.message, false);
+      close(error.message, code!==9);
       el('http').textContent=error.message;
       log(error.message);
     }
@@ -47,10 +47,11 @@ function frame(result,now) {
     video.parentElement.style.aspectRatio=canvas.width+'/'+canvas.height;
   }
   // Coincide con la antigua opción «Invertir etiquetas» marcada.
-  const hands=result.landmarks.map((points,i)=>({
-    points, side:result.handedness[i]?.[0]?.categoryName,
-    g:geometry(result.worldLandmarks?.[i] ?? points.map(p=>({...p,y:p.y*canvas.height/canvas.width})))
-  }));
+  const hands=result.landmarks.map((points,i)=>{
+    const imagen=points.map(p=>({...p,y:p.y*canvas.height/canvas.width}));
+    return {points,side:result.handedness[i]?.[0]?.categoryName,
+      g:geometry(result.worldLandmarks?.[i] ?? imagen,imagen)};
+  });
   draw(canvas,hands);
   const par=hands.length===2 && hands.some(h=>h.side==='Left') && hands.some(h=>h.side==='Right');
   const code=par ? interpret(hands,'auto',null,activo,true,'pairedFingers') : null;
@@ -59,16 +60,27 @@ function frame(result,now) {
     code==='conflicto'?'Dos órdenes a la vez':code===0?'Neutral':(fingerGuide[code]?.[0] ?? signs[code])+' '+names.get(code);
   if(!unidad.visionLista){candidato=undefined;return;}
   if(code!==null && code!=='conflicto') ultimaSenaValida=now;
-  if(code!==candidato){candidato=code;desde=now;}
+  // Un fotograma ambiguo con ambas manos visibles no borra una seña en formación.
+  // Una mano ausente, un conflicto o una pausa larga requieren estabilizarla de nuevo.
+  if(code!==candidato && !(code===null && par && now-ultimaSenaValida<100)){
+    candidato=code;desde=now;
+  }
   if(code===0 || code===9){
     if(code===9 && activo!==9){
       detener('Ambos puños',true);activo=9;
-    } else if(code===0 && activo!==9) detener('Posición neutral');
-    else if(code===0) activo=0;
+    } else if(code===0 && now-desde>=80){
+      if(activo===9) activo=0;
+      else detener('Posición neutral');
+    }
     return;
   }
   if(code===null || code==='conflicto'){
     if(now-ultimaSenaValida>=settings.lossMs && activo!==9) detener('Seguimiento perdido o gesto ambiguo');
+    return;
+  }
+  if(!unidad.codigos.has(code)){
+    el('candidate').textContent=names.get(code)+' · sin habilitar para esta unidad';
+    detener('Seña sin permiso de movimiento');
     return;
   }
   if(now-desde<settings.stableMs || code===activo || enviando)return;

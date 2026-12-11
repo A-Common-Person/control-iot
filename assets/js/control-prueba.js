@@ -86,6 +86,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     contexto: () => ({unidad: unit, token, virtual:virtual(), codigos: virtual()?codigosVirtuales:allowed, disponible: virtual() || disponible(), visionLista: virtual() || (disponible() && canalListo && mantenido), ocupado: pending.size > 0}),
     enviar: enviarPractica, nombres: NOMBRES,
     parar() {
+      versionPractica++;
       gemelo.parar();
       direccion = null;
       soltar();
@@ -292,14 +293,20 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     return aplicada;
   }
 
+  let versionPractica=0;
   async function enviarPractica(codigo, origen) {
+    const version=++versionPractica;
     if (virtual()) return ordenVirtual(codigo);
     if (!disponible() || !allowed.has(codigo)) return false;
     const continuo = [1,2,3,4,5,6,10,11].includes(codigo);
     if (!continuo && codigo !== DETENER && gesto) {
-      if (!await enviarPractica(DETENER, origen) || !modos.esActual(origen) || !disponible()) return false;
+      if (!await enviarMantenido(DETENER, origen) || version!==versionPractica || !modos.esActual(origen) || !disponible()) return false;
     }
     if (!continuo && !(codigo === DETENER && gesto)) return send(codigo, origen);
+    return enviarMantenido(codigo, origen);
+  }
+
+  async function enviarMantenido(codigo, origen) {
     if (!canalListo || !mantenido) throw Error('Se requiere WSS de control y un ESP8266 con control continuo.');
     if (codigo === DETENER) {
       direccion = null;
@@ -334,6 +341,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   }
 
   function detener() {
+    versionPractica++;
     gemelo.parar();
     if (virtual()) { modos.limpiar(); direccion=null; joysticks.forEach(({joystick})=>joystick.reset()); gemelo.local(DETENER); return; }
     modos.limpiar();

@@ -6,17 +6,20 @@ function angle(a,b,c) {
   const cos=u.reduce((sum,x,i)=>sum+x*v[i],0)/(Math.hypot(...u)*Math.hypot(...v));
   return Math.acos(Math.max(-1,Math.min(1,cos)))*180/Math.PI;
 }
-export function geometry(p) {
+export function geometry(p, imagen=p) {
   if (p?.length!==21 || !p.every(a=>a && [a.x,a.y,a.z].every(Number.isFinite))) return null;
   const scale=length(p[0],p[9]);
   if(scale<0.001) return null;
   const fingers=[5,9,13,17].map(i=>angle(p[i],p[i+1],p[i+3]));
   if (!fingers.every(Number.isFinite)) return null;
+  // La dirección que ve la persona depende de la proyección en pantalla.
+  const dx=imagen[5].x-imagen[8].x, dy=imagen[5].y-imagen[8].y;
+  const palma=Math.max(length(imagen[0],imagen[9]),.001);
+  const proyeccion=Math.max(Math.hypot(dx,dy),palma*.45);
   return {
     x:(p[0].x-p[9].x)/scale, z:(p[0].z-p[9].z)/scale,
     fingers, pinch:length(p[4],p[8])/scale,
-    indexRight:(p[5].x-p[8].x)/Math.max(length(p[5],p[8]),0.001),
-    indexUp:(p[5].y-p[8].y)/Math.max(length(p[5],p[8]),0.001)
+    indexRight:dx/proyeccion, indexUp:dy/proyeccion
   };
 }
 export function openPalm(g){
@@ -45,8 +48,7 @@ export function captureCenter(){
 }
 export function classify(g,role,center,previous=0,cfg=settings) {
   if (!g) return null;
-  const shape=g.fingers.map(a=>a>150?'1':a<120?'0':'?').join('');
-  if(shape==='0000') return 0;
+  if(g.fingers.every(a=>a<125)) return 0;
   if(role==='pairedFingers'){
     const code=classify(g,'fingers',center,previous,cfg);
     if(code!==null)return code;
@@ -62,14 +64,14 @@ export function classify(g,role,center,previous=0,cfg=settings) {
     if(index>=140 && middle<125 && ring<125 && little<125) {
       if(driving) {
         const horizontal=Math.abs(g.indexRight);
-        if(Math.abs(g.indexUp)>=0.62 && horizontal<Math.abs(g.indexUp)*0.45){
+        if(Math.abs(g.indexUp)>=0.62 && horizontal<=Math.abs(g.indexUp)*0.45){
           return g.indexUp>0?1:2;
         }
         if(Math.abs(g.indexRight)<0.42 || !Number.isFinite(g.indexRight)) return null;
         const right=g.indexRight>0;
         const slope=g.indexUp/Math.abs(g.indexRight);
-        if(Math.abs(slope)<=0.4) return right?3:4;
-        if(slope>=0.5 && slope<=2.1) return right?11:10;
+        if(Math.abs(slope)<=0.45) return right?3:4;
+        if(slope>0.45 && slope<1/0.45) return right?11:10;
         return null;
       }
       if(g.indexUp>0.5) return 5;

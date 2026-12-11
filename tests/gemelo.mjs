@@ -19,6 +19,9 @@ for(const [code,left,right] of [[1,1,1],[2,-1,-1],[10,0,1],[11,1,0]]){
 m.stop();const before=model.root.position.clone();
 for(const c of [12,13,15]){assert.ok(m.setCommand(c));tick();assert.equal(m.activeCommand,9);}
 assert.equal(sounds,0);assert.equal(m.soundEnabled,false);m.setCommand(13);assert.equal(m.soundEnabled,true);assert.equal(sounds,1);assert.equal(model.lightEnabled,false);assert.equal(m.speedMultiplier,1.6);
+const faseInicial=m.digPhase;
+m.setCommand(5);tick();assert.ok(m.digPhase<faseInicial);
+m.setCommand(6);tick();assert.ok(Math.abs(m.digPhase-faseInicial)<1e-10);
 for(const code of [3,4,5,6]){m.setCommand(code);tick();}
 assert.ok(model.root.position.equals(before));
 m.setCommand(1,120);time+=121;m.update(5);assert.equal(m.activeCommand,9);assert.ok(model.root.position.equals(before));
