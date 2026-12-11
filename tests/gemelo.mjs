@@ -13,8 +13,10 @@ for(const [actual,esperada] of [[size.x,.17],[size.z,.045],[size.y,.08]])assert.
 let time=0,sounds=0;
 const m=new TwinMotion(model,{now:()=>time,onSound:enabled=>{if(enabled)sounds++;}});
 const tick=()=>{time+=40;m.update(.04);};
-for(const [code,left,right] of [[1,1,1],[2,-1,-1],[10,0,1],[11,1,0]]){
+for(const [code,left,right] of [[1,1,1],[2,-1,-1],[10,1,1],[11,1,1]]){
  m.setCommand(code);tick();assert.equal(Math.sign(m.vLeft),left);assert.equal(Math.sign(m.vRight),right);
+ if(code===10)assert.ok(m.vRight>m.vLeft);
+ if(code===11)assert.ok(m.vLeft>m.vRight);
 }
 m.stop();const before=model.root.position.clone();
 for(const c of [12,13,15]){assert.ok(m.setCommand(c));tick();assert.equal(m.activeCommand,9);}

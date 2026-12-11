@@ -26,7 +26,7 @@ export function crearGemelo(panel, nombres, parar) {
     },
     mostrar(on){visor?.visible(on);},
     cambiar(on){reiniciar();real=on;destino.value=on?'real':'demo';
-      salida.textContent=on?'REAL · Pose desconocida hasta recibir movimiento':'DEMO · Control virtual';},
+      salida.textContent=on?'REAL · Esperando movimientos de esta unidad desde cualquier dispositivo':'DEMO · Control virtual';},
     volverAlInicio(){
       visor?.volverAlInicio();
       salida.textContent=real?'REAL · Origen virtual restablecido':'DEMO · Posición inicial';
@@ -40,12 +40,14 @@ export function crearGemelo(panel, nombres, parar) {
       salida.textContent='DEMO · '+nombres[code]+(estado==null?'':estado?' activado':' apagado');
       return true;
     },
-    evento(e, mantenido){
+    evento(e){
       if(!real || e?.evento!=='movimiento' || Number(e.id_vehiculo)!==Number(unidad) || !Number.isInteger(e.codigo) || !nombres[e.codigo])return;
       const t=Date.parse(e.timestamp), key=e.id_evento??(e.timestamp+'/'+e.codigo);
       if(!Number.isFinite(t) || t<minimo-1000 || t<ultimo || Date.now()-t>10000 || t>Date.now()+10000 || vistos.has(key))return;
       if(t!==ultimo)vistos.clear();vistos.add(key);ultimo=t;
-      visor?.orden(e.codigo,mantenido,performance.now());
+      // El monitor recibe las mismas transiciones aunque la orden nazca en otro dispositivo.
+      const sostenido=[1,2,3,4,5,6,10,11].includes(e.codigo);
+      visor?.orden(e.codigo,sostenido,performance.now());
       salida.textContent='REAL · '+nombres[e.codigo]+' reportado · pose estimada';
     }
   };

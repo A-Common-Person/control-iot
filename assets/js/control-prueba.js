@@ -60,7 +60,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   const puedeReal = () => Boolean(link && token && canalListo && monitorListo && !accesoDenegado && allowed.has(DETENER));
   panelGemelo.querySelector('[data-destino]').onchange = event => {
     const real = event.target.value === 'real' && puedeReal();
-    if (!virtual()) detener();
+    if (!virtual() && (gesto || pending.size || demoActive)) detener();
     modos.reset();
     joysticks.forEach(({joystick})=>joystick.reset());
     direccion=null;
@@ -148,8 +148,8 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     } catch (error) {
       if (current !== selection) return;
       const temporal = error.kind === 'timeout' || error.kind === 'network' || error.status >= 500;
-      if (gesto && !gesto.soltando && canalListo && temporal) {
-        status.textContent = 'Control activo. La consulta de estado está pendiente.';
+      if (link && canalListo && temporal) {
+        status.textContent = 'WSS conectado. La consulta de estado está pendiente.';
       } else {
         link = null;
         direccion = null;
@@ -414,7 +414,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
 
   return {
     monitor(estado) { monitorListo = estado === 'open'; modos.monitor(estado); renderButtons(); },
-    evento(e) { modos.evento(e); gemelo.evento(e, Boolean(gesto && !gesto.soltando && direccion?.codigo===e.codigo)); },
+    evento(e) { modos.evento(e); gemelo.evento(e); },
     select(id, accessToken = null, administrador = false) {
       if (unit === id && token === accessToken) return;
       modos.reset();

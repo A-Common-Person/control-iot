@@ -60,8 +60,8 @@ export class TwinMotion {
     switch (this.activeCommand) {
       case 1: this.vLeft = this.vRight = speed; break;
       case 2: this.vLeft = this.vRight = -speed; break;
-      case 10: this.vRight = speed * .42; break;
-      case 11: this.vLeft = speed * .42; break;
+      case 10: this.vLeft = speed * .42; this.vRight = speed; break;
+      case 11: this.vLeft = speed; this.vRight = speed * .42; break;
       case 3: case 4: {
         const sign = this.activeCommand === 3 ? -1 : 1;
         if (this.giro === 'chasis') {

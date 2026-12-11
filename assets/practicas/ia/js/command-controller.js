@@ -7,14 +7,19 @@ export function invoked(text) {
   return typeof text==='string' && invocation.test(text) && Boolean(text.replace(invocation,'').trim());
 }
 const inversos = new Map([[1,2],[2,1],[3,4],[4,3],[5,6],[6,5],[10,11],[11,10]]);
-const opuesto = /^(?:(?:haz|haga|hacer|quiero que hagas) )?lo (?:opuesto|contrario|inverso) (?:de la |a la |de |a |al |del )(.+)$/;
-export function classify(text, rows) {
+export const mencionaInverso = texto => /\b(?:opuest[oa]|contrari[oa]|invers[oa]|reves)\b/.test(normalize(texto));
+const opuesto = /^(?:ahora )?(?:(?:haz|haga|hacer|quiero que hagas|realiza|ejecuta) )?(?:lo (?:opuesto|contrario|inverso)|el movimiento (?:opuesto|contrario|inverso)|al reves)(?: (?:de|a|al|del)(?: la| el)? (.+))?$/;
+export function classify(text, rows, anterior=null) {
   const query = normalize(text.replace(invocation,''));
   const inversa = query.match(opuesto);
-  const objetivo = inversa ? inversa[1].replace(/^girar a la /,'gira a la ') : query;
+  const objetivo = (inversa ? inversa[1] || '' : query)
+    .replace(/^(?:ir|moverse|moverte|avanzar|ve|muevete|avanza) (?:en )?diagonal /,'diagonal ')
+    .replace(/^diagonal (?:hacia |a )?(?:la )?(derecha|izquierda)$/,'diagonal $1')
+    .replace(/^girar (?:la cabina )?(?:hacia |a )?la /,'gira a la ')
+    .replace(/^(subir|bajar) (?:la |el )?(?:pala|brazo)$/,'$1 pala');
   const matchDirecto = rows.find(r => normalize(r.nombre)===objetivo ||
     r.frases.some(phrase => normalize(phrase)===objetivo));
-  const match = inversa ? rows.find(r=>r.codigo===inversos.get(matchDirecto?.codigo)) : matchDirecto;
+  const match = inversa ? rows.find(r=>r.codigo===inversos.get(inversa[1] ? matchDirecto?.codigo : anterior)) : matchDirecto;
   return {valido:!!match, transcripcion:text, codigo:match ? String(match.codigo) : null, duracion_ms:match ? 500 : 0};
 }
 export function checkProposal(p, rows, allowed) {

@@ -2,7 +2,7 @@ import {rows,labels,vehicle,STOP} from './config.js';
 import {control as unidad, observar} from '../../contexto.js';
 import {interpret} from './ai-client.js';
 import {AudioManager} from './audio-manager.js';
-import {Controller,checkProposal,classify,invoked} from './command-controller.js';
+import {Controller,checkProposal,classify,invoked,mencionaInverso} from './command-controller.js';
 import {el,log,wave} from './ui.js';
 
 import {DialogMic} from './dialog-mic.js';
@@ -82,12 +82,12 @@ async function propose(blob,text) {
     let p, fuente=selected==='local'?'Ensayo local':'Respondió · '+selected;
     try {
       const exact=text ? classify(text,rows) : null;
-      if(selected==='local' || exact?.valido){ p=exact; fuente='Catálogo local'; }
+      if(selected==='local' || exact?.valido || (text && mencionaInverso(text))){ p=exact; fuente='Catálogo local'; }
       else {
         p=await interpret({provider:selected,blob,text,token:unidad.token,signal:request.signal});
         if(blob && p?.transcripcion){
           const reconocida=classify(p.transcripcion,rows);
-          if(reconocida.valido) p=reconocida;
+          if(reconocida.valido || mencionaInverso(p.transcripcion)) p=reconocida;
         }
       }
     } catch(e) {
@@ -157,13 +157,20 @@ async function startDialog(){
     session.fallback=true;listener.close();
     try{
       await meter.fallback(async blob=>{
-        if(dialog!==session || session.playback || session.pendingClip)return;
+        if(dialog!==session || session.playback || session.pendingClip || performance.now()<(session.reintentarDesde || 0))return;
         session.pendingClip=true;
         const generation=session.haltGeneration;
         let result;
         try{
           result=await interpret({provider:'gemini',blob,token:unidad.token,transcribe:true,signal:session.transcription.signal});
-        }catch(e){if(dialog===session && generation===session.haltGeneration)controller.stop(e.message,controller.active,true);}
+        }catch(e){
+          if(dialog===session && generation===session.haltGeneration){
+            if(e.status===502 && !controller.active){
+              session.reintentarDesde=performance.now()+3000;
+              el('hint').textContent=e.message;log(e.message);
+            }else controller.stop(e.message,controller.active,true);
+          }
+        }
         finally{session.pendingClip=false;}
         if(dialog===session && generation===session.haltGeneration && result?.transcripcion)await hear(result.transcripcion);
       });
@@ -223,14 +230,15 @@ async function hear(raw){
   const start=performance.now();
   try{
     request=new AbortController();
-    const exact=addressed ? classify(intent.text,rows) : null;
-    const reply=exact?.valido ? {propuesta:exact,respuesta:''} : await interpret({provider:'gemini',text:intent.text,history:session.history,
+    const exact=addressed ? classify(intent.text,rows,session.ultimoMovimiento) : null;
+    const reply=exact?.valido ? {propuesta:exact,respuesta:''} : mencionaInverso(intent.text) ?
+      {propuesta:null,respuesta:'Indica el movimiento que quieres invertir. Por ejemplo, Alexa, haz lo contrario de avanzar en diagonal a la derecha.'} : await interpret({provider:'gemini',text:intent.text,history:session.history,
       token:unidad.token,signal:request.signal});
     if(dialog!==session || session.turn!==turn)return;
     if(typeof reply.respuesta!=='string' || !('propuesta' in reply))throw Error('Actualiza el servicio de conversación en EC2.');
 
     controller.show('HABILITADO');
-    el('ai').textContent=reply.propuesta===exact && exact?'Catálogo local':'Respondió · Gemini';
+    el('ai').textContent=exact?.valido || mencionaInverso(intent.text)?'Catálogo local':'Respondió · Gemini';
     el('latency').textContent=Math.round(performance.now()-start)+' ms';
     el('transcript').textContent=raw;log('Tú · '+raw);
     if(reply.propuesta?.codigo==='9' && checkProposal(reply.propuesta,rows,allowed())){
@@ -240,6 +248,7 @@ async function hear(raw){
     if(reply.propuesta){
       if(!addressed) answer='Para cambiar el movimiento, comienza la orden con Alexa.';
       else if(await controller.sustain(reply.propuesta)){
+        session.ultimoMovimiento=controller.activeCode;
         answer=labels.get(controller.activeCode)+'.';
         el('intent').textContent=answer;
       }else answer='No se pudo activar ese movimiento.';
@@ -251,7 +260,13 @@ async function hear(raw){
       session.nextCommand=null;
       if(next) await hear(next); else say(answer);
     }
-  }catch(e){if(dialog===session && session.turn===turn) await controller.stop(e.message,controller.active,true);}
+  }catch(e){
+    if(dialog!==session || session.turn!==turn)return;
+    if(e.status===502 && !controller.active){
+      controller.show('HABILITADO');say(e.message);return;
+    }
+    await controller.stop(e.message,controller.active,true);
+  }
 }
 el('arm').onclick=()=>{
   controller.arm();

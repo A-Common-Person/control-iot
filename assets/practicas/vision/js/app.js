@@ -7,12 +7,12 @@ import {control as unidad, observar} from '../../contexto.js';
 
 const video=el('video'), canvas=el('canvas');
 let model, cancelLoop, starting=false, generation=0, lastFrame=0;
-let ultimaSenaValida=0;
+let ultimaSenaValida=0, esperaNeutral=false, neutralDesde=null;
 let candidato, desde=0, activo=0, enviando=false, versionOrden=0;
 
 function estado() {
   el('state').textContent=!cancelLoop ? 'Cámara apagada' : !unidad.visionLista ?
-    'Esperando al carrito' : 'Control por gestos activo';
+    'Esperando al carrito' : esperaNeutral ? 'Muestra ambos puños para reanudar' : 'Control por gestos activo';
   if(cancelLoop) el('help').textContent=unidad.visionLista ?
     'Mantén las dos manos separadas y visibles. Para conducir, cierra el puño derecho. Para mover la pala, abre la palma izquierda.' :
     'Esperando el enlace del ESP8266 de tu unidad.';
@@ -29,7 +29,7 @@ async function enviar(code, motivo) {
     if(version===versionOrden) el('http').textContent=nombre+(unidad.virtual?' · modelo virtual · unidad ':' · orden confirmada · unidad ')+unidad.unidad;
   } catch(error) {
     if(version===versionOrden){
-      close(error.message, code!==9);
+      pausar(error.message, code!==9);
       el('http').textContent=error.message;
       log(error.message);
     }
@@ -39,6 +39,12 @@ function detener(motivo, forzar=false) {
   const solicitar=activo!==0 || forzar;
   activo=0;
   if(solicitar && unidad.visionLista) enviar(9,motivo);
+}
+function pausar(motivo, pedirParada=true){
+  if(!cancelLoop)return;
+  esperaNeutral=true;neutralDesde=null;candidato=undefined;
+  if(pedirParada && activo!==9)detener(motivo);
+  activo=0;estado();
 }
 function frame(result,now) {
   lastFrame=performance.now();
@@ -58,7 +64,15 @@ function frame(result,now) {
   el('count').textContent=hands.length===1?'1 mano':hands.length+' manos';
   el('candidate').textContent=!par?'Muestra izquierda y derecha':code===null?'Seña sin identificar':
     code==='conflicto'?'Dos órdenes a la vez':code===0?'Neutral':(fingerGuide[code]?.[0] ?? signs[code])+' '+names.get(code);
-  if(!unidad.visionLista){candidato=undefined;return;}
+  if(!unidad.visionLista || document.hidden){candidato=undefined;neutralDesde=null;return;}
+  if(esperaNeutral){
+    if(code!==9)neutralDesde=null;
+    else {
+      neutralDesde??=now;
+      if(now-neutralDesde>=settings.stableMs){esperaNeutral=false;activo=9;estado();}
+    }
+    return;
+  }
   if(code!==null && code!=='conflicto') ultimaSenaValida=now;
   // Un fotograma ambiguo con ambas manos visibles no borra una seña en formación.
   // Una mano ausente, un conflicto o una pausa larga requieren estabilizarla de nuevo.
@@ -88,7 +102,7 @@ function frame(result,now) {
   enviar(code,'Seña estable con dos manos');
 }
 function close(reason, pedirParada=true){
-  generation++;
+  generation++;esperaNeutral=false;neutralDesde=null;
   if(pedirParada && activo!==9) detener(reason);
   activo=0;candidato=undefined;
   cancelLoop?.();cancelLoop=null;model?.close();model=null;closeCamera(video);
@@ -120,14 +134,14 @@ el('open').onclick=async()=>{
 
 el('close').onclick=()=>close('Cámara cerrada');
 el('stop').onclick=()=>{detener('Botón DETENER',true);close('Control detenido. Pulsa Iniciar cámara para reanudar.',false);};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)close('Página oculta');});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pausar('Página oculta');});
 observar(estado,evento => {
   const linea=[evento.evento,evento.comando,evento.codigo,evento.timestamp].filter(v=>v!=null).join(' · ');
   el('event').textContent=linea;log('WSS · '+linea);
   if(evento.evento==='movimiento' && evento.codigo!==9)el('ws-motion').textContent=linea;
 });
 
-window.addEventListener('control-parar',e=>close(e.detail));
+window.addEventListener('control-parar',e=>pausar(e.detail));
 window.addEventListener('pagehide',()=>close('Salida del control'));
 window.addEventListener('keydown',e=>{if(e.key==='Escape' && !e.repeat)el('stop').click();});
 setInterval(()=>{if(cancelLoop && performance.now()-lastFrame>800){candidato=undefined;if(activo!==9)detener('Cámara sin fotogramas');}},100);

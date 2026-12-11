@@ -8,6 +8,7 @@ export async function interpret({provider,blob,text,token,signal,history,transcr
     body:data,signal:AbortSignal.any([signal,AbortSignal.timeout(35000)]),redirect:'error',cache:'no-store'});
   if (!response.ok) {
     const detail=await response.json().catch(()=>({}));
+    if(response.status===502)throw Object.assign(Error('IA HTTP 502 · El servicio de voz no devolvió una respuesta válida. Repite la frase o usa el ensayo de texto local.'),{status:502});
     throw Error('IA HTTP '+response.status+' · '+(typeof detail.detail==='string'?detail.detail:'Error de interpretación'));
   }
   return response.json();
