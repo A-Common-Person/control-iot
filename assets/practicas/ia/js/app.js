@@ -79,9 +79,17 @@ async function propose(blob,text) {
   await controller.interpret(async()=>{
     const start=performance.now(), selected=provider();
     request=new AbortController();
-    let p;
+    let p, fuente=selected==='local'?'Ensayo local':'Respondió · '+selected;
     try {
-      p=selected==='local'?classify(text,rows):await interpret({provider:selected,blob,text,token:unidad.token,signal:request.signal});
+      const exact=text ? classify(text,rows) : null;
+      if(selected==='local' || exact?.valido){ p=exact; fuente='Catálogo local'; }
+      else {
+        p=await interpret({provider:selected,blob,text,token:unidad.token,signal:request.signal});
+        if(blob && p?.transcripcion){
+          const reconocida=classify(p.transcripcion,rows);
+          if(reconocida.valido) p=reconocida;
+        }
+      }
     } catch(e) {
       if(ticket===controller.epoch) el('ai').textContent='Error · '+selected;
       throw e;
@@ -92,7 +100,7 @@ async function propose(blob,text) {
     if(ticket===controller.epoch) {
       el('latency').textContent=Math.round(performance.now()-start)+' ms';
       el('transcript').textContent=typeof p?.transcripcion==='string'?p.transcripcion:'—';
-      el('ai').textContent=selected==='local'?'Ensayo local':'Respondió · '+selected;
+      el('ai').textContent=fuente;
       if(p?.valido===false) el('json').textContent=JSON.stringify(p,null,2);
     }
     return p;
@@ -216,7 +224,7 @@ async function hear(raw){
   try{
     request=new AbortController();
     const exact=addressed ? classify(intent.text,rows) : null;
-    const reply=exact?.valido && checkProposal(exact,rows,allowed()) ? {propuesta:exact,respuesta:''} : await interpret({provider:'gemini',text:intent.text,history:session.history,
+    const reply=exact?.valido ? {propuesta:exact,respuesta:''} : await interpret({provider:'gemini',text:intent.text,history:session.history,
       token:unidad.token,signal:request.signal});
     if(dialog!==session || session.turn!==turn)return;
     if(typeof reply.respuesta!=='string' || !('propuesta' in reply))throw Error('Actualiza el servicio de conversación en EC2.');

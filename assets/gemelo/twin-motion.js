@@ -68,7 +68,7 @@ export class TwinMotion {
           this.vLeft = -sign * speed;
           this.vRight = sign * speed;
         } else {
-          this.turretYaw = clamp(this.turretYaw + sign * 1.65 * this.speedMultiplier * dt,
+          this.turretYaw = clamp(this.turretYaw + sign * 1.85 * this.speedMultiplier * dt,
             -this.maxTurretRad,this.maxTurretRad);
           this.model.nodes.turret_pivot.rotation.y = this.turretYaw;
           if (Math.abs(this.turretYaw) === this.maxTurretRad) this.stop();

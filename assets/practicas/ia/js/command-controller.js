@@ -6,9 +6,15 @@ const invocation = /^\s*[¡!]?alexa(?:[\s,.:;!¡-]+|$)/iu;
 export function invoked(text) {
   return typeof text==='string' && invocation.test(text) && Boolean(text.replace(invocation,'').trim());
 }
+const inversos = new Map([[1,2],[2,1],[3,4],[4,3],[5,6],[6,5],[10,11],[11,10]]);
+const opuesto = /^(?:(?:haz|haga|hacer|quiero que hagas) )?lo (?:opuesto|contrario|inverso) (?:de la |a la |de |a |al |del )(.+)$/;
 export function classify(text, rows) {
   const query = normalize(text.replace(invocation,''));
-  const match = rows.find(r => r.frases.some(phrase => normalize(phrase) === query));
+  const inversa = query.match(opuesto);
+  const objetivo = inversa ? inversa[1].replace(/^girar a la /,'gira a la ') : query;
+  const matchDirecto = rows.find(r => normalize(r.nombre)===objetivo ||
+    r.frases.some(phrase => normalize(phrase)===objetivo));
+  const match = inversa ? rows.find(r=>r.codigo===inversos.get(matchDirecto?.codigo)) : matchDirecto;
   return {valido:!!match, transcripcion:text, codigo:match ? String(match.codigo) : null, duracion_ms:match ? 500 : 0};
 }
 export function checkProposal(p, rows, allowed) {
