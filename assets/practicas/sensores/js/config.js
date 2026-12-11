@@ -1,7 +1,7 @@
 export const STOP = 9;
 export const rules = Object.freeze({
   tilt: 10, yaw: 15, hysteresis: 3, stable: 250, stale: 900,
-  shake: 5, brakeMin: 100, brakeMax: 300, cooldown: 800, pulse: 500
+  shake: 5, brakeMin: 100, brakeMax: 300, cooldown: 800, pulse: 2000
 });
 export const labels = new Map([
   [1,'Avanzar'], [2,'Retroceder'], [3,'Girar cabina a la derecha'], [4,'Girar cabina a la izquierda'],
