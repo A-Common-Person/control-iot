@@ -118,15 +118,16 @@ export function initAdminView({ probarUnidad }) {
         row.append(cell);
       });
       const operacion = document.createElement('td');
-      if (unidad.activo && !unidad.id_propietario && ['disponible', 'exhibicion'].includes(unidad.estado_comercial)) {
+      if (unidad.activo) {
+        const soloDemo = Boolean(unidad.id_propietario) || !['disponible', 'exhibicion'].includes(unidad.estado_comercial);
         const probar = document.createElement('button');
         probar.type = 'button';
         probar.className = 'btn btn-outline-light btn-sm';
-        probar.textContent = 'Probar unidad';
+        probar.textContent = soloDemo ? 'Probar en DEMO' : 'Probar unidad';
         probar.addEventListener('click', async () => {
           probar.disabled = true;
           try {
-            await probarUnidad(unidad);
+            await probarUnidad(unidad, soloDemo);
           } catch (error) {
             feedback(status, error.message, 'error');
           } finally {

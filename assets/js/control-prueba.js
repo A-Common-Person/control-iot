@@ -38,6 +38,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   }
   let token = null;
   let pruebaAdmin = false;
+  let soloVirtual = false;
   let mantenido = false;
   let socket = null;
   let canalListo = false;
@@ -46,7 +47,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   let direccion = null;
   let gesto = null;
   let demoActive = false;
-  const disponible = () => Boolean(visible && unit && token && !pruebaAdmin && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
+  const disponible = () => Boolean(visible && unit && token && !soloVirtual && (!pruebaAdmin || canalListo) && !accesoDenegado && link && !demoActive && allowed.has(DETENER));
   const panelGemelo = document.getElementById('gemelo');
   const codigosVirtuales = new Set(Object.keys(NOMBRES).map(Number));
   let monitorListo = false;
@@ -56,8 +57,8 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     if (pending.has('movimiento')) send(DETENER);
     modos.limpiar();
   });
-  const virtual = () => visible && !pruebaAdmin && gemelo.virtual;
-  const puedeReal = () => Boolean(link && token && canalListo && monitorListo && !accesoDenegado && allowed.has(DETENER));
+  const virtual = () => visible && gemelo.virtual;
+  const puedeReal = () => Boolean(!soloVirtual && link && token && canalListo && monitorListo && !accesoDenegado && allowed.has(DETENER));
   panelGemelo.querySelector('[data-destino]').onchange = event => {
     const real = event.target.value === 'real' && puedeReal();
     if (!virtual() && (gesto || pending.size || demoActive)) detener();
@@ -72,7 +73,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   function watchAfterTargetChange() {
     clearTimeout(timer);
     renderButtons();
-    if (visible && unit) refresh(++selection);
+    if (visible && unit && !soloVirtual) refresh(++selection);
   }
   panelGemelo.querySelector('[data-parar]').onclick = () => detener();
   panelGemelo.querySelector('[data-reiniciar]').onclick = () => {
@@ -96,9 +97,9 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   });
 
   function renderButtons() {
-    gemelo.actualizar(visible && token && !pruebaAdmin ? unit : null, puedeReal());
+    gemelo.actualizar(visible && token ? unit : null, puedeReal());
     document.getElementById("view-control").toggleAttribute("data-virtual",virtual());
-    modos.actualizar(Boolean(visible && unit && token && !pruebaAdmin), virtual() || disponible(), virtual() || (canalListo && mantenido));
+    modos.actualizar(Boolean(visible && unit && token), virtual() || disponible(), virtual() || (canalListo && mantenido));
     if(virtual()) status.textContent='DEMO · Solo se mueve el modelo de la unidad '+unit+'.';
     const estadoCanal = document.getElementById('camara-canal');
     const transporte = virtual() ? 'Visión controla el modelo virtual.' : accesoDenegado ? 'Acceso denegado para esta sesión.'
@@ -169,7 +170,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
     allowed.clear();
     renderButtons();
     if (!unit) status.textContent = 'Selecciona una unidad asignada.';
-    else if (visible) {
+    else if (visible && !soloVirtual) {
       status.textContent = 'Consultando conexión del ESP8266…';
       refresh(selection);
     }
@@ -186,7 +187,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   }
 
   function abrirCanal() {
-    if (!visible || !unit || !token || socket) return;
+    if (soloVirtual || !visible || !unit || !token || socket) return;
     const url = `${CONFIG.WS_BASE_URL.replace(/\/vehiculos$/, '/control')}/${encodeURIComponent(unit)}`;
     const canal = new WebSocket(url);
     socket = canal;
@@ -415,8 +416,8 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
   return {
     monitor(estado) { monitorListo = estado === 'open'; modos.monitor(estado); renderButtons(); },
     evento(e) { modos.evento(e); gemelo.evento(e); },
-    select(id, accessToken = null, administrador = false) {
-      if (unit === id && token === accessToken) return;
+    select(id, accessToken = null, administrador = false, soloDemo = false) {
+      if (unit === id && token === accessToken && soloVirtual === soloDemo) return;
       modos.reset();
       if (pending.has('movimiento')) send(DETENER);
       cerrarCanal();
@@ -424,6 +425,7 @@ export function initTestControl({ onDemoState, onDemoStop, onManualBusy } = {}) 
       unit = id;
       token = accessToken;
       pruebaAdmin = administrador;
+      soloVirtual = soloDemo;
       accesoDenegado = false;
       lastAction += 1;
       pending.clear();

@@ -276,9 +276,11 @@ Cambiar de unidad o salir de la vista cierra la práctica activa. El servidor va
 
 ## Práctica 5.4 · Gemelo digital 970 TOP
 
+En Administración → Inventario, **Probar unidad** abre las cuatro modalidades y el gemelo en DEMO. REAL requiere una unidad disponible o de exhibición sin propietario y el canal de prueba autorizado por el servidor. **Probar en DEMO** permite ensayar con el modelo de una unidad asignada.
+
 En Control, selecciona una unidad asignada. El destino inicial es **DEMO · Solo virtual**. Joystick, Visión, Sensores e IA comparten el visor. En DEMO el navegador resuelve los movimientos localmente. Para enviar órdenes físicas selecciona **REAL · Carrito y modelo** con el ESP autenticado y ambos canales conectados. El modelo reacciona al evento WSS de movimiento de esa unidad. DETENER, cambiar de modalidad y perder el enlace interrumpen la animación. Al cambiar de unidad o salir de Control se vuelve a DEMO.
 
 Arrastra para orbitar, usa dos dedos o la rueda para acercarte y pulsa Restablecer vista para centrar la cámara. El tiempo mostrado mide de la recepción del evento al renderizado local. La pose es estimada. Los eventos externos sin duración se representan con una ventana de 800 ms. Un mando continuo de esta sesión acompaña al gesto hasta su liberación o pérdida de conexión.
 
-El modelo usa grupos articulados Three.js r180, con licencia incluida en assets/vendor/three. La escala de referencia en la pose inicial es 17 × 4,5 × 8 cm. Los pivotes, el límite de cabina de ±165° y las velocidades siguen pendientes de calibración sobre la unidad física. La geometría, la cinemática, el visor y la sincronización están en assets/gemelo. Se reutilizan la API y el WSS de CONTROL.
+El modelo usa grupos articulados Three.js r180, con licencia incluida en assets/vendor/three. La ficha de tamaño de la excavadora indica 17 cm de largo, 4,5 cm de ancho y 8 cm de alto. La caja envolvente del modelo en la pose inicial reproduce esas tres medidas. Los pivotes, el límite de cabina de ±165° y las velocidades siguen pendientes de calibración sobre la unidad física. La geometría, la cinemática, el visor y la sincronización están en assets/gemelo. Se reutilizan la API y el WSS de CONTROL.
 Para comprobar la caja envolvente, las articulaciones, los auxiliares y la parada en Node 24, ejecuta `node tests/gemelo.mjs`.

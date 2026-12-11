@@ -51,12 +51,11 @@ export function initAdministrationPreview() {
   }
   const vehiclePicker = byId('vehicle-picker');
   const vehicleFeedback = byId('vehicle-feedback');
-  const admin = initAdminView({ probarUnidad: async (vehiculo) => {
+  const admin = initAdminView({ probarUnidad: async (vehiculo, soloDemo) => {
     const actual = sesion;
-    const { data } = await getTestControl(vehiculo.id_vehiculo);
+    if (!soloDemo) await getTestControl(vehiculo.id_vehiculo);
     if (sesion !== actual || sesion?.usuario.rol !== 'administrador') return;
-    if (!data.dispositivo_en_linea) throw new Error('El dispositivo está desconectado.');
-    await elegirUnidad(vehiculo);
+    await elegirUnidad(vehiculo, soloDemo);
     window.location.hash = 'control';
   } });
   const exhibition = initExhibition();
@@ -158,7 +157,7 @@ export function initAdministrationPreview() {
     cargarVehiculos('La unidad anterior ya no está disponible para esta sesión.');
   }
 
-  async function elegirUnidad(vehiculo) {
+  async function elegirUnidad(vehiculo, soloDemo = false) {
     if (!sesion || unidad === vehiculo?.id_vehiculo) return;
     detenerMonitoreo();
     if (!vehiculo) {
@@ -169,6 +168,10 @@ export function initAdministrationPreview() {
     unidad = vehiculo.id_vehiculo;
     setVehicle(vehiculo);
     ui.setVehicleName(`${vehiculo.nombre} · ID ${unidad}`);
+    if (soloDemo) {
+      testControl.select(unidad, sesion.access_token, true, true);
+      return;
+    }
     monitor.selectVehicle(unidad);
     playback.select(unidad);
     const comprador = sesion.usuario.rol === 'usuario';
